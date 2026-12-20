@@ -5,6 +5,8 @@ abstract interface class AuthRepository {
 
   Future<void> signIn({required String email, required String password});
 
+  Future<void> signInWithDemoStudent();
+
   Future<void> registerStudent({
     required String name,
     required String email,

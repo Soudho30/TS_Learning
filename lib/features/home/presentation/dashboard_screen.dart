@@ -6,8 +6,24 @@ import '../../../core/providers/firebase_providers.dart';
 import '../../auth/domain/app_user.dart';
 import '../../auth/domain/auth_failure.dart';
 
-class DashboardScreen extends ConsumerWidget {
-  const DashboardScreen({required this.role, super.key});
+class StudentDashboardScreen extends StatelessWidget {
+  const StudentDashboardScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) =>
+      const _DashboardScreen(role: UserRole.student);
+}
+
+class TeacherDashboardScreen extends StatelessWidget {
+  const TeacherDashboardScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) =>
+      const _DashboardScreen(role: UserRole.teacher);
+}
+
+class _DashboardScreen extends ConsumerWidget {
+  const _DashboardScreen({required this.role});
 
   final UserRole role;
 
@@ -27,11 +43,11 @@ class DashboardScreen extends ConsumerWidget {
         actions: [
           IconButton(
             tooltip: 'Profile',
-            onPressed: () => context.push(switch (role) {
-              UserRole.student => '/student/profile',
-              UserRole.teacher => '/teacher/profile',
-              UserRole.admin => '/admin/profile',
-            }),
+            onPressed: () => context.push(
+              role == UserRole.student
+                  ? '/student/profile'
+                  : '/teacher/profile',
+            ),
             icon: const Icon(Icons.account_circle_outlined),
           ),
           IconButton(
@@ -133,12 +149,7 @@ class DashboardScreen extends ConsumerWidget {
                       icon: const Icon(Icons.live_tv_outlined),
                       label: const Text('Manage live streams'),
                     ),
-                  ]                   else
-                    FilledButton.icon(
-                      onPressed: () => context.push('/admin'),
-                      icon: const Icon(Icons.admin_panel_settings_outlined),
-                      label: const Text('Open admin workspace'),
-                    ),
+                  ],
                 ],
               ),
             );

@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
+import '../../../core/config/app_config.dart';
 import '../domain/app_user.dart';
 import '../domain/auth_failure.dart';
 import '../domain/auth_repository.dart';
@@ -52,6 +53,34 @@ class FirebaseAuthRepository implements AuthRepository {
   }
 
   @override
+  Future<void> signInWithDemoStudent() async {
+    if (!useFirebaseEmulators) {
+      throw const AuthFailure(
+        'The demo account is available only with Firebase emulators.',
+      );
+    }
+
+    try {
+      final credential = await _auth.createUserWithEmailAndPassword(
+        email: demoStudentEmail,
+        password: demoStudentPassword,
+      );
+      final user = credential.user;
+      if (user == null) {
+        throw const AuthFailure(
+          'The demo account could not be created. Please try again.',
+        );
+      }
+      await _saveStudentProfile(user, 'Demo Student');
+    } on FirebaseAuthException catch (error) {
+      if (error.code != 'email-already-in-use') {
+        throw AuthFailure(_messageFor(error.code));
+      }
+      await signIn(email: demoStudentEmail, password: demoStudentPassword);
+    }
+  }
+
+  @override
   Future<void> registerStudent({
     required String name,
     required String email,
@@ -73,6 +102,10 @@ class FirebaseAuthRepository implements AuthRepository {
         'Your account could not be created. Please try again.',
       );
     }
+    await _saveStudentProfile(user, name.trim());
+  }
+
+  Future<void> _saveStudentProfile(User user, String name) async {
     final userEmail = user.email;
     if (userEmail == null) {
       throw const AuthFailure(
@@ -84,7 +117,7 @@ class FirebaseAuthRepository implements AuthRepository {
     try {
       await _users.doc(user.uid).set({
         'uid': user.uid,
-        'name': name.trim(),
+        'name': name,
         'email': userEmail,
         'role': 'student',
         'photoURL': null,

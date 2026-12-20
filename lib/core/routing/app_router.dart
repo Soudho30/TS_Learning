@@ -80,7 +80,13 @@ GoRouter createAppRouter({
     redirect: (context, state) async {
       final path = state.matchedLocation;
       final user = auth.currentUser;
-      const publicRoutes = {'/login', '/register', '/forgot-password'};
+      const publicRoutes = {
+        '/login',
+        '/register',
+        '/forgot-password',
+        '/teacher/login',
+        '/admin/login',
+      };
 
       if (user == null) {
         return publicRoutes.contains(path) ? null : '/login';
@@ -100,6 +106,13 @@ GoRouter createAppRouter({
         UserRole.admin => '/admin',
       };
 
+      if (path == '/teacher/login' && profile.role != UserRole.teacher) {
+        return null;
+      }
+      if (path == '/admin/login' && profile.role != UserRole.admin) {
+        return null;
+      }
+
       if (publicRoutes.contains(path) || path == '/') return home;
       if (path != home && !path.startsWith('$home/')) return home;
       return null;
@@ -111,6 +124,16 @@ GoRouter createAppRouter({
             auth.currentUser == null ? '/login' : null,
       ),
       GoRoute(path: '/login', builder: (context, state) => const LoginScreen()),
+      GoRoute(
+        path: '/teacher/login',
+        builder: (context, state) =>
+            const LoginScreen(portalRole: UserRole.teacher),
+      ),
+      GoRoute(
+        path: '/admin/login',
+        builder: (context, state) =>
+            const LoginScreen(portalRole: UserRole.admin),
+      ),
       GoRoute(
         path: '/register',
         builder: (context, state) => const RegisterScreen(),
@@ -125,8 +148,7 @@ GoRouter createAppRouter({
       ),
       GoRoute(
         path: '/student',
-        builder: (context, state) =>
-            const DashboardScreen(role: UserRole.student),
+        builder: (context, state) => const StudentDashboardScreen(),
       ),
       GoRoute(
         path: '/student/profile',
@@ -151,9 +173,8 @@ GoRouter createAppRouter({
       ),
       GoRoute(
         path: '/student/courses/:courseId/exams',
-        builder: (context, state) => CourseExamsScreen(
-          courseId: state.pathParameters['courseId']!,
-        ),
+        builder: (context, state) =>
+            CourseExamsScreen(courseId: state.pathParameters['courseId']!),
       ),
       GoRoute(
         path: '/student/courses/:courseId',
@@ -164,8 +185,7 @@ GoRouter createAppRouter({
       ),
       GoRoute(
         path: '/teacher',
-        builder: (context, state) =>
-            const DashboardScreen(role: UserRole.teacher),
+        builder: (context, state) => const TeacherDashboardScreen(),
       ),
       GoRoute(
         path: '/teacher/profile',
@@ -204,13 +224,9 @@ GoRouter createAppRouter({
       ),
       GoRoute(
         path: '/teacher/live',
-        builder: (context, state) =>
-            const LiveStreamScreen(teacherMode: true),
+        builder: (context, state) => const LiveStreamScreen(teacherMode: true),
       ),
-      GoRoute(
-        path: '/admin',
-        builder: (context, state) => const AdminScreen(),
-      ),
+      GoRoute(path: '/admin', builder: (context, state) => const AdminScreen()),
       GoRoute(
         path: '/admin/profile',
         builder: (context, state) => const ProfileScreen(),

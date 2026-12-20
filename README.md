@@ -55,7 +55,11 @@ flutter run -d chrome --dart-define=FIREBASE_API_KEY=YOUR_WEB_API_KEY --dart-def
 
 For local Chrome development, start the emulators in another terminal and run
 the app with `--dart-define=USE_FIREBASE_EMULATORS=true`. The default emulator
-host (`localhost`) works in Chrome.
+host (`127.0.0.1`) works in Chrome and desktop builds. The login page then provides a demo student
+account (`demo.student@example.com` / `LearnDemo123!`) and a one-tap sign-in
+button. The account is created in the Auth emulator the first time. Teacher
+and admin demo accounts must be seeded into the local emulators; they never
+exist in production Firebase.
 
 For local development, start the emulators in another terminal:
 
@@ -63,29 +67,51 @@ For local development, start the emulators in another terminal:
 firebase emulators:start --only auth,firestore,storage --project demo-ts-learning
 ```
 
+In another terminal, run the local-only seed script after the emulators start:
+
+```powershell
+node .\tool\seed_demo_accounts.mjs
+```
+
+The teacher login shows `demo.teacher@example.com` / `TeachDemo123!`, and the
+admin login shows `demo.admin@example.com` / `AdminDemo123!`. The seed script
+connects only to `127.0.0.1`, creates the Auth emulator users, and writes their
+trusted role profiles to the Firestore emulator. It does not create production
+accounts or weaken Firestore rules.
+
 Then run the Android emulator build with:
 
 ```sh
 flutter run --dart-define=USE_FIREBASE_EMULATORS=true --dart-define=FIREBASE_EMULATOR_HOST=10.0.2.2
 ```
 
-Use `localhost` for an iOS simulator. The emulator configuration uses demo
-Firebase options and cannot connect to a production project.
+Use `127.0.0.1` for an iOS simulator. The Android emulator requires
+`FIREBASE_EMULATOR_HOST=10.0.2.2`. The emulator configuration uses demo
+Firebase options and cannot connect to a production project; messaging is
+disabled while using emulators.
 
 ## Roles and account provisioning
 
 Public registration creates student accounts only. Users cannot grant
-themselves teacher or admin roles. Provision teacher accounts through a trusted
-administrator or backend: create the Firebase Authentication user, then
-create `users/{uid}` with `uid`, `name`, `email`, `role: "teacher"`, nullable
-`photoURL`, and `createdAt` in Firestore. Use the same profile shape as student
-registration. Do not add a role-selection control to the client as a substitute
-for trusted provisioning.
+themselves teacher or admin roles. Provision teacher and administrator
+accounts through a trusted administrator or backend: create the Firebase
+Authentication user, then create `users/{uid}` with `uid`, `name`, `email`,
+the trusted `role` (`"teacher"` or `"admin"`), nullable `photoURL`, and
+`createdAt` in Firestore. Use the same profile shape as student registration.
+Do not add a role-selection control to the client as a substitute for trusted
+provisioning.
+
+Sign-in pages are role-specific: students use `/login`, teachers use
+`/teacher/login`, and administrators use `/admin/login`. These routes do not
+grant roles; the account's existing Firestore profile determines access. The
+admin workspace provides an overview and provisioning guidance, while account
+creation and role changes remain trusted backend/administrator operations.
 
 ## Implemented MVP
 
 - Email/password sign-in, student registration, sign-out, and password reset.
-- Role-aware student and teacher routing, profile recovery, and profile editing.
+- Role-specific sign-in routes, student/teacher dashboards, an admin workspace,
+  profile recovery, and profile editing.
 - Teacher course creation/editing, thumbnails, draft/publish/unpublish, lesson
   links/resources, and lesson ordering.
 - Published course search, free enrollment, enrolled-course access, video and
@@ -105,5 +131,5 @@ verifies payment and grants enrollment. Choose a provider and implement its
 server-side verification before enabling paid access. Payment and notification
 collections currently deny client reads/writes. The payment backend and
 notification repository interfaces are extension points only; they have no
-client implementation. Live streaming, exams, notification workflows, and an
-admin portal are not part of this MVP.
+client implementation. Production teacher/admin provisioning remains outside
+the client app.

@@ -2,12 +2,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/config/app_config.dart';
 import '../../../core/providers/firebase_providers.dart';
+import '../domain/app_user.dart';
 import '../domain/auth_failure.dart';
 import 'auth_form_validators.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
-  const LoginScreen({super.key});
+  const LoginScreen({this.portalRole = UserRole.student, super.key});
+
+  final UserRole portalRole;
 
   @override
   ConsumerState<LoginScreen> createState() => _LoginScreenState();
@@ -19,6 +23,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _passwordController = TextEditingController();
   bool _isSubmitting = false;
   String? _error;
+
+  UserRole get portalRole => widget.portalRole;
 
   @override
   void dispose() {
@@ -49,63 +55,199 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     }
   }
 
+  Future<void> _signInWithDemoStudent() async {
+    setState(() {
+      _isSubmitting = true;
+      _error = null;
+    });
+
+    try {
+      await ref.read(authRepositoryProvider).signInWithDemoStudent();
+    } on AuthFailure catch (failure) {
+      if (mounted) setState(() => _error = failure.message);
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
+    }
+  }
+
+  Future<void> _signInWithDemoCredentials({
+    required String email,
+    required String password,
+  }) async {
+    setState(() {
+      _isSubmitting = true;
+      _error = null;
+    });
+
+    try {
+      await ref
+          .read(authRepositoryProvider)
+          .signIn(email: email, password: password);
+    } on AuthFailure catch (failure) {
+      if (mounted) setState(() => _error = failure.message);
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
+    }
+  }
+
+  Future<void> _signOutForPortalMismatch() async {
+    try {
+      await ref.read(authRepositoryProvider).signOut();
+    } on AuthFailure catch (failure) {
+      if (mounted) setState(() => _error = failure.message);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final signedInRole = ref
+        .watch(currentAppUserProvider)
+        .maybeWhen(data: (user) => user?.role, orElse: () => null);
+    final isWrongPortalAccount =
+        portalRole != UserRole.student &&
+        signedInRole != null &&
+        signedInRole != portalRole;
+    final title = switch (portalRole) {
+      UserRole.student => 'Welcome back',
+      UserRole.teacher => 'Teacher sign in',
+      UserRole.admin => 'Administrator sign in',
+    };
+    final subtitle = switch (portalRole) {
+      UserRole.student => 'Sign in to continue learning.',
+      UserRole.teacher => 'Sign in with your provisioned teacher account.',
+      UserRole.admin => 'Sign in with your provisioned administrator account.',
+    };
+
     return AuthPageFrame(
-      title: 'Welcome back',
-      subtitle: 'Sign in to continue learning.',
+      title: title,
+      subtitle: subtitle,
       child: Form(
         key: _formKey,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            TextFormField(
-              controller: _emailController,
-              decoration: const InputDecoration(labelText: 'Email'),
-              keyboardType: TextInputType.emailAddress,
-              textInputAction: TextInputAction.next,
-              autofillHints: const [AutofillHints.username],
-              validator: AuthFormValidators.email,
-            ),
-            const SizedBox(height: 16),
-            TextFormField(
-              controller: _passwordController,
-              decoration: const InputDecoration(labelText: 'Password'),
-              obscureText: true,
-              textInputAction: TextInputAction.done,
-              autofillHints: const [AutofillHints.password],
-              validator: (value) => value == null || value.isEmpty
-                  ? 'Enter your password.'
-                  : null,
-              onFieldSubmitted: (_) => _submit(),
-            ),
-            Align(
-              alignment: Alignment.centerRight,
-              child: TextButton(
-                onPressed: () => context.go('/forgot-password'),
-                child: const Text('Forgot password?'),
+            if (isWrongPortalAccount) ...[
+              const _InfoMessage(
+                'This account does not have access to this portal. Sign out '
+                'and use an account provisioned for the correct role.',
               ),
-            ),
-            if (_error != null) ...[
+              if (_error != null) ...[
+                const SizedBox(height: 8),
+                _ErrorMessage(_error!),
+              ],
+              const SizedBox(height: 16),
+              FilledButton.tonal(
+                onPressed: _signOutForPortalMismatch,
+                child: const Text('Sign out and use another account'),
+              ),
               const SizedBox(height: 8),
-              _ErrorMessage(_error!),
+              TextButton(
+                onPressed: () => context.go('/login'),
+                child: const Text('Go to student sign in'),
+              ),
+            ] else ...[
+              TextFormField(
+                controller: _emailController,
+                decoration: const InputDecoration(labelText: 'Email'),
+                keyboardType: TextInputType.emailAddress,
+                textInputAction: TextInputAction.next,
+                autofillHints: const [AutofillHints.username],
+                validator: AuthFormValidators.email,
+              ),
+              const SizedBox(height: 16),
+              TextFormField(
+                controller: _passwordController,
+                decoration: const InputDecoration(labelText: 'Password'),
+                obscureText: true,
+                textInputAction: TextInputAction.done,
+                autofillHints: const [AutofillHints.password],
+                validator: (value) => value == null || value.isEmpty
+                    ? 'Enter your password.'
+                    : null,
+                onFieldSubmitted: (_) => _submit(),
+              ),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  onPressed: () => context.go('/forgot-password'),
+                  child: const Text('Forgot password?'),
+                ),
+              ),
+              if (_error != null) ...[
+                const SizedBox(height: 8),
+                _ErrorMessage(_error!),
+              ],
+              const SizedBox(height: 12),
+              FilledButton(
+                onPressed: _isSubmitting ? null : _submit,
+                child: _isSubmitting
+                    ? const SizedBox(
+                        height: 20,
+                        width: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Text('Sign in'),
+              ),
+              if (useFirebaseEmulators && portalRole == UserRole.student) ...[
+                _DemoAccountPanel(
+                  title: 'Demo student (local emulator)',
+                  email: demoStudentEmail,
+                  password: demoStudentPassword,
+                  buttonLabel: 'Sign in as demo student',
+                  onSignIn: _isSubmitting ? null : _signInWithDemoStudent,
+                ),
+              ],
+              if (useFirebaseEmulators && portalRole == UserRole.teacher) ...[
+                _DemoAccountPanel(
+                  title: 'Demo teacher (local emulator)',
+                  email: demoTeacherEmail,
+                  password: demoTeacherPassword,
+                  buttonLabel: 'Sign in as demo teacher',
+                  onSignIn: _isSubmitting
+                      ? null
+                      : () => _signInWithDemoCredentials(
+                          email: demoTeacherEmail,
+                          password: demoTeacherPassword,
+                        ),
+                ),
+              ],
+              if (useFirebaseEmulators && portalRole == UserRole.admin) ...[
+                _DemoAccountPanel(
+                  title: 'Demo administrator (local emulator)',
+                  email: demoAdminEmail,
+                  password: demoAdminPassword,
+                  buttonLabel: 'Sign in as demo administrator',
+                  onSignIn: _isSubmitting
+                      ? null
+                      : () => _signInWithDemoCredentials(
+                          email: demoAdminEmail,
+                          password: demoAdminPassword,
+                        ),
+                ),
+              ],
+              const SizedBox(height: 12),
+              TextButton(
+                onPressed: portalRole == UserRole.student
+                    ? () => context.go('/register')
+                    : () => context.go('/login'),
+                child: Text(
+                  portalRole == UserRole.student
+                      ? 'New to T&S Learning? Create an account'
+                      : 'Student sign in',
+                ),
+              ),
+              if (portalRole == UserRole.student) ...[
+                const Divider(height: 28),
+                TextButton(
+                  onPressed: () => context.go('/teacher/login'),
+                  child: const Text('Teacher sign in'),
+                ),
+                TextButton(
+                  onPressed: () => context.go('/admin/login'),
+                  child: const Text('Administrator sign in'),
+                ),
+              ],
             ],
-            const SizedBox(height: 12),
-            FilledButton(
-              onPressed: _isSubmitting ? null : _submit,
-              child: _isSubmitting
-                  ? const SizedBox(
-                      height: 20,
-                      width: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Text('Sign in'),
-            ),
-            const SizedBox(height: 12),
-            TextButton(
-              onPressed: () => context.go('/register'),
-              child: const Text('New to T&S Learning? Create an account'),
-            ),
           ],
         ),
       ),
@@ -441,6 +583,47 @@ class _InfoMessage extends StatelessWidget {
       message,
       style: TextStyle(color: Theme.of(context).colorScheme.primary),
       textAlign: TextAlign.center,
+    );
+  }
+}
+
+class _DemoAccountPanel extends StatelessWidget {
+  const _DemoAccountPanel({
+    required this.title,
+    required this.email,
+    required this.password,
+    required this.buttonLabel,
+    required this.onSignIn,
+  });
+
+  final String title;
+  final String email;
+  final String password;
+  final String buttonLabel;
+  final VoidCallback? onSignIn;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        const SizedBox(height: 20),
+        const Divider(),
+        const SizedBox(height: 12),
+        Text(
+          title,
+          style: Theme.of(context).textTheme.titleSmall,
+          textAlign: TextAlign.center,
+        ),
+        const SizedBox(height: 8),
+        SelectableText('Email: $email'),
+        SelectableText('Password: $password'),
+        const SizedBox(height: 12),
+        OutlinedButton.icon(
+          onPressed: onSignIn,
+          icon: const Icon(Icons.science_outlined),
+          label: Text(buttonLabel),
+        ),
+      ],
     );
   }
 }

@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 
 import 'app.dart';
+import 'core/config/app_config.dart';
 
 @pragma('vm:entry-point')
 Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
@@ -17,21 +18,21 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  const useEmulators =
-      kDebugMode && bool.fromEnvironment('USE_FIREBASE_EMULATORS');
   const emulatorHost = String.fromEnvironment(
     'FIREBASE_EMULATOR_HOST',
-    defaultValue: 'localhost',
+    defaultValue: '127.0.0.1',
   );
-  final webOptions = kIsWeb && !useEmulators ? _webFirebaseOptions() : null;
-  if (kIsWeb && !useEmulators && webOptions == null) {
+  final webOptions = kIsWeb && !useFirebaseEmulators
+      ? _webFirebaseOptions()
+      : null;
+  if (kIsWeb && !useFirebaseEmulators && webOptions == null) {
     runApp(const FirebaseSetupRequiredApp());
     return;
   }
 
   try {
     await Firebase.initializeApp(
-      options: useEmulators
+      options: useFirebaseEmulators
           ? const FirebaseOptions(
               apiKey: 'demo-api-key',
               appId: '1:1234567890:android:abcdef1234567890',
@@ -41,12 +42,12 @@ Future<void> main() async {
             )
           : webOptions,
     );
-    if (useEmulators) {
+    if (useFirebaseEmulators) {
       await FirebaseAuth.instance.useAuthEmulator(emulatorHost, 9099);
       FirebaseFirestore.instance.useFirestoreEmulator(emulatorHost, 8080);
       FirebaseStorage.instance.useStorageEmulator(emulatorHost, 9199);
     }
-    if (!kIsWeb) {
+    if (!kIsWeb && !useFirebaseEmulators) {
       await FirebaseMessaging.instance.requestPermission(
         alert: true,
         badge: true,
@@ -55,19 +56,22 @@ Future<void> main() async {
       FirebaseMessaging.instance.onRegistered.listen((token) async {
         final user = FirebaseAuth.instance.currentUser;
         if (user != null) {
-          await FirebaseFirestore.instance.collection('users').doc(user.uid).set({
-            'fcmTokens': FieldValue.arrayUnion([token]),
-          }, SetOptions(merge: true));
+          await FirebaseFirestore.instance
+              .collection('users')
+              .doc(user.uid)
+              .set({
+                'fcmTokens': FieldValue.arrayUnion([token]),
+              }, SetOptions(merge: true));
         }
       });
       await FirebaseMessaging.instance.register();
       FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
     }
-  } on FirebaseException {
-    runApp(const FirebaseSetupRequiredApp());
+  } on FirebaseException catch (error) {
+    runApp(FirebaseSetupRequiredApp(errorMessage: error.message ?? error.code));
     return;
-  } on PlatformException {
-    runApp(const FirebaseSetupRequiredApp());
+  } on PlatformException catch (error) {
+    runApp(FirebaseSetupRequiredApp(errorMessage: error.message ?? error.code));
     return;
   }
   runApp(const ProviderScope(child: TSLearningApp()));
@@ -101,7 +105,9 @@ FirebaseOptions? _webFirebaseOptions() {
 }
 
 class FirebaseSetupRequiredApp extends StatelessWidget {
-  const FirebaseSetupRequiredApp({super.key});
+  const FirebaseSetupRequiredApp({this.errorMessage, super.key});
+
+  final String? errorMessage;
 
   @override
   Widget build(BuildContext context) {
@@ -115,13 +121,15 @@ class FirebaseSetupRequiredApp extends StatelessWidget {
               padding: const EdgeInsets.all(24),
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 480),
-                child: const Column(
+                child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(Icons.cloud_off_outlined, size: 48),
                     SizedBox(height: 16),
                     Text(
-                      'Firebase is not configured for web yet.',
+                      errorMessage == null
+                          ? 'Firebase is not configured for web yet.'
+                          : 'Firebase could not start.',
                       style: TextStyle(
                         fontSize: 20,
                         fontWeight: FontWeight.w600,
@@ -130,10 +138,12 @@ class FirebaseSetupRequiredApp extends StatelessWidget {
                     ),
                     SizedBox(height: 12),
                     Text(
-                      'Configure the Firebase web app settings in '
-                      'FIREBASE_API_KEY, FIREBASE_APP_ID, '
-                      'FIREBASE_MESSAGING_SENDER_ID, and FIREBASE_PROJECT_ID '
-                      'dart-defines, or start the local Firebase emulators.',
+                      errorMessage ??
+                          'Configure the Firebase web app settings in '
+                              'FIREBASE_API_KEY, FIREBASE_APP_ID, '
+                              'FIREBASE_MESSAGING_SENDER_ID, and '
+                              'FIREBASE_PROJECT_ID dart-defines, or start '
+                              'the local Firebase emulators.',
                       textAlign: TextAlign.center,
                     ),
                   ],
