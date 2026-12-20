@@ -1,0 +1,44 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function teacherOwnsCourse(teacherId, courseId) {
+      return signedIn()
+          && request.auth.uid == teacherId
+          && firestore.exists(
+               /databases/(default)/documents/users/$(teacherId)
+             )
+          && firestore.get(
+               /databases/(default)/documents/users/$(teacherId)
+             ).data.role == 'teacher'
+          && firestore.exists(
+               /databases/(default)/documents/courses/$(courseId)
+             )
+          && firestore.get(
+               /databases/(default)/documents/courses/$(courseId)
+             ).data.teacherId == teacherId;
+    }
+
+    function courseIsPublic(courseId) {
+      return firestore.exists(
+               /databases/(default)/documents/courses/$(courseId)
+             )
+          && firestore.get(
+               /databases/(default)/documents/courses/$(courseId)
+             ).data.status == 'published';
+    }
+
+    match /course-thumbnails/{teacherId}/{courseId}/{fileName} {
+      allow read: if courseIsPublic(courseId)
+                  || teacherOwnsCourse(teacherId, courseId);
+      allow create, update: if teacherOwnsCourse(teacherId, courseId)
+                            && request.resource.size < 5 * 1024 * 1024
+                            && request.resource.contentType.matches('image/.*');
+      allow delete: if teacherOwnsCourse(teacherId, courseId);
+    }
+  }
+}
