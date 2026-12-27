@@ -4,6 +4,8 @@ import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../../../core/config/app_config.dart';
+import '../../../core/network/api_client.dart';
 import '../../enrollment/domain/enrollment.dart';
 import '../../progress/domain/lesson_progress.dart';
 import '../domain/course.dart';
@@ -15,11 +17,13 @@ class CourseRepository {
     required this.firestore,
     required this.auth,
     required this.storage,
+    this.api,
   });
 
   final FirebaseFirestore firestore;
   final FirebaseAuth auth;
   final FirebaseStorage storage;
+  final ApiClient? api;
 
   CollectionReference<Map<String, dynamic>> get _courses =>
       firestore.collection('courses');
@@ -39,6 +43,11 @@ class CourseRepository {
   }
 
   Stream<List<Course>> watchPublishedCourses() {
+    if (usePostgresBackend) {
+      return api!.poll(
+        () async => _parseList(await api!.getJson('/v1/courses'), Course.fromJson),
+      );
+    }
     return _courses
         .where('status', isEqualTo: 'published')
         .limit(100)
@@ -53,6 +62,14 @@ class CourseRepository {
   }
 
   Stream<List<Course>> watchTeacherCourses(String teacherId) {
+    if (usePostgresBackend) {
+      return api!.poll(
+        () async => _parseList(
+          await api!.getJson('/v1/courses?scope=mine'),
+          Course.fromJson,
+        ),
+      );
+    }
     return _courses
         .where('teacherId', isEqualTo: teacherId)
         .limit(100)
@@ -67,6 +84,12 @@ class CourseRepository {
   }
 
   Future<Course> getCourse(String courseId) async {
+    if (usePostgresBackend) {
+      return _parseObject(
+        await _apiRequest(() => api!.getJson('/v1/courses/$courseId')),
+        Course.fromJson,
+      );
+    }
     try {
       final snapshot = await _courses.doc(courseId).get();
       if (!snapshot.exists) {
@@ -85,6 +108,17 @@ class CourseRepository {
     required String category,
     required double price,
   }) async {
+    if (usePostgresBackend) {
+      final result = await _apiRequest(
+        () => api!.postJson('/v1/courses', {
+          'title': title,
+          'description': description,
+          'category': category,
+          'price': price,
+        }),
+      );
+      return _parseObject(result, Course.fromJson).id;
+    }
     try {
       final reference = _courses.doc();
       await reference.set({
@@ -115,6 +149,17 @@ class CourseRepository {
     required String category,
     required double price,
   }) async {
+    if (usePostgresBackend) {
+      await _apiRequest(
+        () => api!.patchJson('/v1/courses/$courseId', {
+          'title': title,
+          'description': description,
+          'category': category,
+          'price': price,
+        }),
+      );
+      return;
+    }
     try {
       await _courses.doc(courseId).update({
         'teacherName': teacherName,
@@ -131,6 +176,15 @@ class CourseRepository {
   }
 
   Future<void> setCourseStatus(Course course, CourseStatus status) async {
+    if (usePostgresBackend) {
+      await _apiRequest(
+        () => api!.patchJson(
+          '/v1/courses/${course.id}/status',
+          {'status': status.name},
+        ),
+      );
+      return;
+    }
     try {
       await _courses.doc(course.id).update({
         'status': status.name,
@@ -145,6 +199,18 @@ class CourseRepository {
     required String courseId,
     required XFile image,
   }) async {
+    if (usePostgresBackend) {
+      try {
+        await api!.postBytes(
+          '/v1/courses/$courseId/thumbnail',
+          bytes: await image.readAsBytes(),
+          contentType: image.mimeType ?? _contentTypeFor(image.name),
+        );
+        return '$postgresApiBaseUrl/v1/courses/$courseId/thumbnail';
+      } on ApiException catch (error) {
+        throw CourseFailure(error.message);
+      }
+    }
     try {
       final reference = storage.ref().child(
         'course-thumbnails/$_uid/$courseId/thumbnail',
@@ -169,6 +235,14 @@ class CourseRepository {
   }
 
   Stream<List<Lesson>> watchLessons(String courseId) {
+    if (usePostgresBackend) {
+      return api!.poll(
+        () async => _parseList(
+          await api!.getJson('/v1/courses/$courseId/lessons'),
+          Lesson.fromJson,
+        ),
+      );
+    }
     return _courses.doc(courseId).collection('lessons').snapshots().map((
       snapshot,
     ) {
@@ -189,6 +263,28 @@ class CourseRepository {
     required String? videoUrl,
     required List<String> resourceUrls,
   }) async {
+    if (usePostgresBackend) {
+      final payload = {
+        'title': title.trim(),
+        'description': description.trim(),
+        'order': order,
+        'videoUrl': videoUrl?.trim().isEmpty ?? true ? null : videoUrl!.trim(),
+        'resourceUrls': resourceUrls,
+      };
+      if (lessonId == null) {
+        await _apiRequest(
+          () => api!.postJson('/v1/courses/$courseId/lessons', payload),
+        );
+      } else {
+        await _apiRequest(
+          () => api!.patchJson(
+            '/v1/courses/$courseId/lessons/$lessonId',
+            payload,
+          ),
+        );
+      }
+      return;
+    }
     try {
       final lessons = _courses.doc(courseId).collection('lessons');
       final reference = lessonId == null
@@ -213,6 +309,12 @@ class CourseRepository {
   }
 
   Future<void> deleteLesson(String courseId, String lessonId) async {
+    if (usePostgresBackend) {
+      await _apiRequest(
+        () => api!.delete('/v1/courses/$courseId/lessons/$lessonId'),
+      );
+      return;
+    }
     try {
       await _courses.doc(courseId).collection('lessons').doc(lessonId).delete();
     } on FirebaseException catch (error) {
@@ -236,6 +338,14 @@ class CourseRepository {
     final reordered = [...lessons];
     final movedLesson = reordered.removeAt(fromIndex);
     reordered.insert(toIndex, movedLesson);
+    if (usePostgresBackend) {
+      await _apiRequest(
+        () => api!.postJson('/v1/courses/$courseId/lessons/reorder', {
+          'lessonIds': reordered.map((lesson) => lesson.id).toList(),
+        }),
+      );
+      return;
+    }
     final batch = firestore.batch();
     for (var index = 0; index < reordered.length; index++) {
       batch.update(
@@ -251,6 +361,13 @@ class CourseRepository {
   }
 
   Stream<Enrollment?> watchEnrollment(String courseId) {
+    if (usePostgresBackend) {
+      return api!.poll(() async {
+        final value = await api!.getJson('/v1/courses/$courseId/enrollment');
+        if (value == null) return null;
+        return Enrollment.fromJson(_object(value));
+      });
+    }
     return _enrollments.doc('${_uid}_$courseId').snapshots().map((snapshot) {
       if (!snapshot.exists) return null;
       return Enrollment.fromSnapshot(snapshot);
@@ -258,6 +375,14 @@ class CourseRepository {
   }
 
   Stream<List<Enrollment>> watchStudentEnrollments() {
+    if (usePostgresBackend) {
+      return api!.poll(
+        () async => _parseList(
+          await api!.getJson('/v1/me/enrollments'),
+          Enrollment.fromJson,
+        ),
+      );
+    }
     return _enrollments
         .where('studentId', isEqualTo: _uid)
         .limit(100)
@@ -271,6 +396,12 @@ class CourseRepository {
         'Paid course enrollment is not available until payment verification '
         'is enabled.',
       );
+    }
+    if (usePostgresBackend) {
+      await _apiRequest(
+        () => api!.postJson('/v1/courses/${course.id}/enrollment'),
+      );
+      return;
     }
     try {
       final reference = _enrollments.doc('${_uid}_${course.id}');
@@ -291,6 +422,14 @@ class CourseRepository {
   }
 
   Stream<List<LessonProgress>> watchProgress(String courseId) {
+    if (usePostgresBackend) {
+      return api!.poll(
+        () async => _parseList(
+          await api!.getJson('/v1/courses/$courseId/progress'),
+          LessonProgress.fromJson,
+        ),
+      );
+    }
     return _progress
         .where('studentId', isEqualTo: _uid)
         .where('courseId', isEqualTo: courseId)
@@ -305,6 +444,15 @@ class CourseRepository {
     required String lessonId,
     required bool completed,
   }) async {
+    if (usePostgresBackend) {
+      await _apiRequest(
+        () => api!.putJson(
+          '/v1/courses/$courseId/progress/$lessonId',
+          {'completed': completed},
+        ),
+      );
+      return;
+    }
     final reference = _progress.doc('${_uid}_${courseId}_$lessonId');
     try {
       await reference.set({
@@ -344,4 +492,32 @@ class CourseRepository {
       _ => 'image/jpeg',
     };
   }
+
+  Future<Object?> _apiRequest(Future<Object?> Function() request) async {
+    try {
+      return await request();
+    } on ApiException catch (error) {
+      throw CourseFailure(error.message);
+    }
+  }
+}
+
+Map<String, dynamic> _object(Object? value) {
+  if (value is Map<String, dynamic>) return value;
+  throw const FormatException('The API returned invalid data.');
+}
+
+T _parseObject<T>(
+  Object? value,
+  T Function(Map<String, dynamic>) parse,
+) => parse(_object(value));
+
+List<T> _parseList<T>(
+  Object? value,
+  T Function(Map<String, dynamic>) parse,
+) {
+  if (value is! List) {
+    throw const FormatException('The API returned invalid list data.');
+  }
+  return value.map((item) => parse(_object(item))).toList();
 }

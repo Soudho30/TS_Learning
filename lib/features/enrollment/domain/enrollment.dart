@@ -38,4 +38,30 @@ class Enrollment {
       enrolledAt: (enrolledAt as Timestamp?)?.toDate(),
     );
   }
+
+  factory Enrollment.fromJson(Map<String, dynamic> data) {
+    final id = data['id'];
+    final studentId = data['studentId'];
+    final courseId = data['courseId'];
+    final status = data['status'];
+    if (id is! String ||
+        studentId is! String ||
+        courseId is! String ||
+        status is! String) {
+      throw const FormatException('The enrollment data is invalid.');
+    }
+    return Enrollment(
+      id: id,
+      studentId: studentId,
+      courseId: courseId,
+      status: status,
+      enrolledAt: _dateTimeOrNull(data['enrolledAt']),
+    );
+  }
+}
+
+DateTime? _dateTimeOrNull(Object? value) {
+  if (value is Timestamp) return value.toDate();
+  if (value is String) return DateTime.tryParse(value);
+  return null;
 }

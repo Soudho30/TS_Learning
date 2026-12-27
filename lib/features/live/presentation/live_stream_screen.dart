@@ -1,4 +1,3 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -6,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../core/providers/firebase_providers.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/app_widgets.dart';
+import '../domain/live_stream.dart';
 
 class LiveStreamScreen extends ConsumerWidget {
   const LiveStreamScreen({this.teacherMode = false, super.key});
@@ -14,16 +14,6 @@ class LiveStreamScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final firestore = ref.watch(firestoreProvider);
-    final uid = ref.watch(firebaseAuthProvider).currentUser?.uid;
-    var streamQuery = firestore
-        .collection('live_streams')
-        .where('isLive', isEqualTo: true);
-    if (teacherMode && uid != null) {
-      streamQuery = firestore
-          .collection('live_streams')
-          .where('teacherId', isEqualTo: uid);
-    }
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
@@ -37,8 +27,10 @@ class LiveStreamScreen extends ConsumerWidget {
             )
           : null,
       body: ResponsiveContent(
-        child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-          stream: streamQuery.snapshots(),
+        child: StreamBuilder<List<LiveStream>>(
+          stream: ref
+              .watch(liveStreamRepositoryProvider)
+              .watch(teacherMode: teacherMode),
           builder: (context, snapshot) {
             if (snapshot.hasError) {
               return const EmptyStateView(
@@ -50,7 +42,7 @@ class LiveStreamScreen extends ConsumerWidget {
             if (!snapshot.hasData) {
               return const Center(child: CircularProgressIndicator());
             }
-            if (snapshot.data!.docs.isEmpty) {
+            if (snapshot.data!.isEmpty) {
               return EmptyStateView(
                 icon: Icons.live_tv_rounded,
                 title: teacherMode
@@ -71,14 +63,13 @@ class LiveStreamScreen extends ConsumerWidget {
             }
             return ListView.separated(
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
-              itemCount: snapshot.data!.docs.length,
+              itemCount: snapshot.data!.length,
               separatorBuilder: (_, _) => const SizedBox(height: 10),
               itemBuilder: (context, index) {
-                final document = snapshot.data!.docs[index];
-                final data = document.data();
-                final title = data['title'] as String? ?? 'Live class';
-                final url = data['youtubeUrl'] as String? ?? '';
-                final isLive = data['isLive'] as bool? ?? false;
+                final stream = snapshot.data![index];
+                final title = stream.title;
+                final url = stream.youtubeUrl;
+                final isLive = stream.isLive;
 
                 return ModernPanelCard(
                   onTap: !isLive || url.isEmpty
@@ -153,14 +144,18 @@ class LiveStreamScreen extends ConsumerWidget {
                         PopupMenuButton<String>(
                           onSelected: (action) async {
                             if (action == 'toggle') {
-                              await document.reference.update({
-                                'isLive': !isLive,
-                                'updatedAt': FieldValue.serverTimestamp(),
-                              });
+                              await ref
+                                  .read(liveStreamRepositoryProvider)
+                                  .update(
+                                    stream,
+                                    title: stream.title,
+                                    youtubeUrl: stream.youtubeUrl,
+                                    isLive: !isLive,
+                                  );
                             } else if (action == 'edit') {
-                              await _editStream(context, ref, document);
+                              await _editStream(context, ref, stream);
                             } else if (action == 'delete') {
-                              await _deleteStream(context, document);
+                              await _deleteStream(context, ref, stream);
                             }
                           },
                           itemBuilder: (_) => [
@@ -204,44 +199,43 @@ class LiveStreamScreen extends ConsumerWidget {
       builder: (_) => const _LiveStreamEditorDialog(),
     );
     if (draft == null) return;
-    final uid = ref.read(firebaseAuthProvider).currentUser?.uid;
-    if (uid == null) return;
-    await ref.read(firestoreProvider).collection('live_streams').add({
-      'teacherId': uid,
-      'title': draft.title,
-      'youtubeUrl': draft.youtubeUrl,
-      'isLive': draft.isLive,
-      'createdAt': FieldValue.serverTimestamp(),
-      'updatedAt': FieldValue.serverTimestamp(),
-    });
+    await ref
+        .read(liveStreamRepositoryProvider)
+        .create(
+          title: draft.title,
+          youtubeUrl: draft.youtubeUrl,
+          isLive: draft.isLive,
+        );
   }
 
   Future<void> _editStream(
     BuildContext context,
     WidgetRef ref,
-    QueryDocumentSnapshot<Map<String, dynamic>> document,
+    LiveStream stream,
   ) async {
-    final data = document.data();
     final draft = await showDialog<_LiveStreamDraft>(
       context: context,
       builder: (_) => _LiveStreamEditorDialog(
-        title: data['title'] as String?,
-        youtubeUrl: data['youtubeUrl'] as String?,
-        isLive: data['isLive'] as bool? ?? false,
+        title: stream.title,
+        youtubeUrl: stream.youtubeUrl,
+        isLive: stream.isLive,
       ),
     );
     if (draft == null) return;
-    await document.reference.update({
-      'title': draft.title,
-      'youtubeUrl': draft.youtubeUrl,
-      'isLive': draft.isLive,
-      'updatedAt': FieldValue.serverTimestamp(),
-    });
+    await ref
+        .read(liveStreamRepositoryProvider)
+        .update(
+          stream,
+          title: draft.title,
+          youtubeUrl: draft.youtubeUrl,
+          isLive: draft.isLive,
+        );
   }
 
   Future<void> _deleteStream(
     BuildContext context,
-    QueryDocumentSnapshot<Map<String, dynamic>> document,
+    WidgetRef ref,
+    LiveStream stream,
   ) async {
     final confirmed = await showDialog<bool>(
       context: context,
@@ -260,7 +254,9 @@ class LiveStreamScreen extends ConsumerWidget {
         ],
       ),
     );
-    if (confirmed == true) await document.reference.delete();
+    if (confirmed == true) {
+      await ref.read(liveStreamRepositoryProvider).delete(stream.id);
+    }
   }
 }
 

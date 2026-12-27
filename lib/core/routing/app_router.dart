@@ -1,11 +1,11 @@
 import 'dart:async';
 
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../features/auth/domain/app_user.dart';
+import '../../features/auth/domain/auth_repository.dart';
 import '../../features/auth/presentation/auth_screens.dart';
 import '../../features/auth/presentation/profile_screen.dart';
 import '../../features/auth/presentation/welcome_screen.dart';
@@ -22,58 +22,28 @@ import '../../features/live/presentation/live_stream_screen.dart';
 import '../../features/admin/presentation/admin_screen.dart';
 
 class AuthRouterRefresh extends ChangeNotifier {
-  AuthRouterRefresh({
-    required FirebaseAuth auth,
-    required FirebaseFirestore firestore,
-  }) : this._(auth, firestore);
-
-  AuthRouterRefresh._(FirebaseAuth auth, this._firestore) {
-    _authSubscription = auth.authStateChanges().listen(_onAuthChanged);
+  AuthRouterRefresh({required FirebaseAuth auth}) {
+    _authSubscription = auth.authStateChanges().listen((_) {
+      notifyListeners();
+    });
   }
 
-  final FirebaseFirestore _firestore;
   StreamSubscription<User?>? _authSubscription;
-  StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>?
-  _profileSubscription;
-
-  void _onAuthChanged(User? user) {
-    final oldSubscription = _profileSubscription;
-    _profileSubscription = null;
-    if (oldSubscription != null) unawaited(oldSubscription.cancel());
-
-    if (user != null) {
-      _profileSubscription = _firestore
-          .collection('users')
-          .doc(user.uid)
-          .snapshots()
-          .listen(
-            (_) => notifyListeners(),
-            onError: (Object error, StackTrace stackTrace) {
-              notifyListeners();
-            },
-          );
-    }
-    notifyListeners();
-  }
 
   @override
   void dispose() {
-    final authSubscription = _authSubscription;
-    final profileSubscription = _profileSubscription;
-    if (authSubscription != null) unawaited(authSubscription.cancel());
-    if (profileSubscription != null) {
-      unawaited(profileSubscription.cancel());
-    }
+    final subscription = _authSubscription;
+    if (subscription != null) unawaited(subscription.cancel());
     super.dispose();
   }
 }
 
 GoRouter createAppRouter({
   required FirebaseAuth auth,
-  required FirebaseFirestore firestore,
+  required AuthRepository authRepository,
   required void Function(void Function()) onDispose,
 }) {
-  final refresh = AuthRouterRefresh(auth: auth, firestore: firestore);
+  final refresh = AuthRouterRefresh(auth: auth);
 
   final router = GoRouter(
     initialLocation: '/welcome',
@@ -95,13 +65,8 @@ GoRouter createAppRouter({
       }
       if (path == '/profile-recovery') return null;
 
-      final profileSnapshot = await firestore
-          .collection('users')
-          .doc(user.uid)
-          .get(const GetOptions(source: Source.server));
-      if (!profileSnapshot.exists) return '/profile-recovery';
-
-      final profile = AppUser.fromSnapshot(profileSnapshot);
+      final profile = await authRepository.getCurrentUser();
+      if (profile == null) return '/profile-recovery';
       final home = switch (profile.role) {
         UserRole.student => '/student',
         UserRole.teacher => '/teacher',

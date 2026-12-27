@@ -1,6 +1,8 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/network/api_client.dart';
 import '../../../core/providers/firebase_providers.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/app_widgets.dart';
@@ -193,48 +195,79 @@ class _ExamScreenState extends ConsumerState<ExamScreen> {
                   onPressed: !readyToSubmit
                       ? null
                       : () async {
-                          var correct = 0;
-                          for (final question in questions) {
-                            if (_answers[question.id] ==
-                                question.correctIndex) {
-                              correct++;
+                          late final ExamResult result;
+                          try {
+                            result = await repository.submitAttempt(
+                              examId: widget.exam.id,
+                              courseId: widget.courseId,
+                              passingScore: widget.exam.passingScore,
+                              answers: Map<String, int>.unmodifiable(_answers),
+                            );
+                          } on ApiException catch (error) {
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(content: Text(error.message)),
+                              );
                             }
+                            return;
+                          } on FirebaseAuthException catch (error) {
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    error.message ??
+                                        'Please sign in again to submit.',
+                                  ),
+                                ),
+                              );
+                            }
+                            return;
+                          } on FirebaseException {
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text('The exam could not be saved.'),
+                                ),
+                              );
+                            }
+                            return;
+                          } on FormatException catch (error) {
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(content: Text(error.message)),
+                              );
+                            }
+                            return;
                           }
-                          final score = ((correct / questions.length) * 100)
-                              .round();
-                          final passed = score >= widget.exam.passingScore;
-                          await repository.submitAttempt(
-                            examId: widget.exam.id,
-                            courseId: widget.courseId,
-                            score: score,
-                          );
                           if (!context.mounted) return;
                           showDialog<void>(
                             context: context,
                             builder: (_) => AlertDialog(
                               title: Text(
-                                passed ? 'Congratulations!' : 'Exam submitted',
+                                result.passed
+                                    ? 'Congratulations!'
+                                    : 'Exam submitted',
                               ),
                               content: Column(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   SoftIconBadge(
-                                    icon: passed
+                                    icon: result.passed
                                         ? Icons.emoji_events_rounded
                                         : Icons.info_outline_rounded,
                                     size: 62,
                                     iconSize: 32,
                                     radius: 20,
-                                    backgroundColor: passed
+                                    backgroundColor: result.passed
                                         ? AppColors.successBg
                                         : AppColors.warningBg,
-                                    iconColor: passed
+                                    iconColor: result.passed
                                         ? AppColors.success
                                         : AppColors.warning,
                                   ),
                                   const SizedBox(height: 14),
                                   Text(
-                                    '$score%',
+                                    '${result.score}%',
                                     style: const TextStyle(
                                       color: AppColors.headingInk,
                                       fontSize: 34,
@@ -243,7 +276,7 @@ class _ExamScreenState extends ConsumerState<ExamScreen> {
                                   ),
                                   const SizedBox(height: 6),
                                   Text(
-                                    passed
+                                    result.passed
                                         ? 'You passed.'
                                         : 'You did not meet the passing score.',
                                     style: const TextStyle(

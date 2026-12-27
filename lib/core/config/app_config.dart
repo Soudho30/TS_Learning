@@ -3,6 +3,15 @@ import 'package:flutter/foundation.dart';
 const useFirebaseEmulators =
     kDebugMode && bool.fromEnvironment('USE_FIREBASE_EMULATORS');
 
+const usePostgresBackend = bool.fromEnvironment(
+  'USE_POSTGRES_BACKEND',
+  defaultValue: !useFirebaseEmulators,
+);
+const postgresApiBaseUrl = String.fromEnvironment(
+  'POSTGRES_API_URL',
+  defaultValue: 'http://127.0.0.1:8080',
+);
+
 const demoStudentEmail = 'demo.student@example.com';
 const demoStudentPassword = 'LearnDemo123!';
 

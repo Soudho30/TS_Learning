@@ -1,7 +1,9 @@
 # T&S Learning
 
-Cross-platform Flutter learning app for students and teachers. The app uses
-Firebase Authentication, Cloud Firestore, Cloud Storage, Riverpod, and GoRouter.
+Cross-platform Flutter learning app for students and teachers. Production
+sign-in uses Firebase Authentication and app data is served by the PostgreSQL
+API. The retained local demo can use Firebase Auth, Firestore, and Storage
+emulators.
 
 ## Firebase setup
 
@@ -12,124 +14,125 @@ npm install --global firebase-tools
 dart pub global activate flutterfire_cli
 ```
 
-1. Create a Firebase project and register Android package
-   `com.tslearning.ts_learning` and the iOS bundle ID configured in Xcode.
-2. Install FlutterFire CLI and run configuration from the project root:
+The production Firebase project is `tands-learning`. Its Android, iOS, and Web
+apps are registered, and `lib/firebase_options.dart` contains their generated
+configuration. Enable Email/Password under Firebase Authentication before
+sign-in. Re-run FlutterFire configuration if app registrations change.
 
-   ```sh
-   dart pub global activate flutterfire_cli
-   flutterfire configure
-   ```
+The production app uses Firebase for identity only. Firestore in
+`tands-learning` remains default-deny and is not part of the PostgreSQL data
+path. Do not deploy the current Firestore exam rules: those demo rules expose
+answer keys and accept client-scored attempts. Production exams use the API's
+server-side grading. PostgreSQL stores thumbnail bytes, so a Firebase Storage
+bucket is not required for production.
 
-   Keep the generated native configuration (`google-services.json` and
-   `GoogleService-Info.plist`) in place. The Android Gradle setup must apply
-   Google Services, as configured by FlutterFire CLI.
-3. In Firebase Console, enable Email/Password in Authentication and create a
-   Firestore database and a Storage bucket.
-4. Deploy the restrictive rules and required query indexes before testing:
+Configure `POSTGRES_API_URL` to the deployed API origin when building or
+running production. Its default (`http://127.0.0.1:8080`) is for local work.
+After installing dependencies, run checks and launch Chrome with:
 
-   ```sh
-   firebase use <your-project-id>
-   firebase deploy --only firestore,storage
-   ```
-5. Run checks and the app:
-
-   ```sh
-   flutter pub get
-   flutter analyze
-   flutter test
-   flutter run
-   ```
-
-The app cannot connect to a real Firebase project until Firebase setup is
-completed. Do not deploy the rules to production until they have been tested
-against the intended Firebase project and account setup.
-
-For Chrome, add a Web app in Firebase Console and pass its settings when
-running Flutter. Get the API key, app ID, messaging sender ID, project ID,
-auth domain, and storage bucket from the Web app configuration:
-
-```powershell
-flutter run -d chrome --dart-define=FIREBASE_API_KEY=YOUR_WEB_API_KEY --dart-define=FIREBASE_APP_ID=YOUR_WEB_APP_ID --dart-define=FIREBASE_MESSAGING_SENDER_ID=YOUR_SENDER_ID --dart-define=FIREBASE_PROJECT_ID=YOUR_PROJECT_ID --dart-define=FIREBASE_AUTH_DOMAIN=YOUR_PROJECT_ID.firebaseapp.com --dart-define=FIREBASE_STORAGE_BUCKET=YOUR_STORAGE_BUCKET
+```sh
+flutter pub get
+flutter analyze
+flutter test
+flutter run -d chrome
 ```
 
-For local Chrome development, start the emulators in another terminal and run
-the app with `--dart-define=USE_FIREBASE_EMULATORS=true`. The default emulator
-host (`127.0.0.1`) works in Chrome and desktop builds. The login page then provides a demo student
-account (`demo.student@example.com` / `LearnDemo123!`) and a one-tap sign-in
-button. The account is created in the Auth emulator the first time. Teacher
-and admin demo accounts must be seeded into the local emulators; they never
-exist in production Firebase.
+The workspace's `.firebaserc` default and demo accounts target
+`demo-ts-learning`; production Firebase commands must explicitly use
+`--project tands-learning`.
 
-For local development, start the emulators in another terminal:
+## Local Firebase demo
+
+The original Firestore-backed demo remains available. Start the emulators:
 
 ```sh
 firebase emulators:start --only auth,firestore,storage --project demo-ts-learning
 ```
 
-In another terminal, run the local-only seed script after the emulators start:
+Seed the demo teacher and admin profiles:
 
 ```powershell
 node .\tool\seed_demo_accounts.mjs
 ```
 
-The teacher login shows `demo.teacher@example.com` / `TeachDemo123!`, and the
-admin login shows `demo.admin@example.com` / `AdminDemo123!`. The seed script
-connects only to `127.0.0.1`, creates the Auth emulator users, and writes their
-trusted role profiles to the Firestore emulator. It does not create production
-accounts or weaken Firestore rules.
+The demo accounts are `demo.student@example.com` / `LearnDemo123!`,
+`demo.teacher@example.com` / `TeachDemo123!`, and
+`demo.admin@example.com` / `AdminDemo123!`. Emulator data does not create or
+modify production accounts.
 
-Then run the Android emulator build with:
+For Chrome, run with `--dart-define=USE_FIREBASE_EMULATORS=true`. For the
+Android emulator, use:
 
 ```sh
 flutter run --dart-define=USE_FIREBASE_EMULATORS=true --dart-define=FIREBASE_EMULATOR_HOST=10.0.2.2
 ```
 
-Use `127.0.0.1` for an iOS simulator. The Android emulator requires
-`FIREBASE_EMULATOR_HOST=10.0.2.2`. The emulator configuration uses demo
-Firebase options and cannot connect to a production project; messaging is
-disabled while using emulators.
+Use `127.0.0.1` for the iOS simulator.
 
-## Roles and account provisioning
+## PostgreSQL API
 
-Public registration creates student accounts only. Users cannot grant
-themselves teacher or admin roles. Provision teacher and administrator
-accounts through a trusted administrator or backend: create the Firebase
-Authentication user, then create `users/{uid}` with `uid`, `name`, `email`,
-the trusted `role` (`"teacher"` or `"admin"`), nullable `photoURL`, and
-`createdAt` in Firestore. Use the same profile shape as student registration.
-Do not add a role-selection control to the client as a substitute for trusted
-provisioning.
+The backend is in `backend/`. It verifies Firebase ID tokens, stores app data
+in PostgreSQL, and keeps exam answer keys and grading server-side. No cloud
+services are provisioned by this repository.
+
+For a local Postgres-backed demo, install Docker Desktop and Node.js. Start the
+Firebase Auth emulator:
+
+```powershell
+firebase emulators:start --only auth --project demo-ts-learning
+```
+
+In another terminal, build and start PostgreSQL and the API from the
+repository root:
+
+```powershell
+docker compose -f .\backend\docker-compose.yml up --build -d
+```
+
+Seed teacher/admin demo roles in the local Auth emulator and database:
+
+```powershell
+$env:FIREBASE_PROJECT_ID = 'demo-ts-learning'
+$env:FIREBASE_AUTH_EMULATOR_HOST = '127.0.0.1:9099'
+$env:DATABASE_URL = 'postgres://ts_learning:change-me@127.0.0.1:5432/ts_learning'
+node .\backend\scripts\seed-demo-roles.mjs
+```
+
+Launch Flutter with Firebase Auth Emulator and the local API:
+
+```powershell
+flutter run -d chrome `
+  --dart-define=USE_FIREBASE_EMULATORS=true `
+  --dart-define=USE_POSTGRES_BACKEND=true `
+  --dart-define=POSTGRES_API_URL=http://127.0.0.1:8080
+```
+
+The demo student can register on first sign-in. Teacher and admin accounts
+are `demo.teacher@example.com` / `TeachDemo123!` and
+`demo.admin@example.com` / `AdminDemo123!`.
+
+For production, deploy the API and PostgreSQL separately, configure
+`FIREBASE_PROJECT_ID=tands-learning` on the API, provision teacher/admin roles
+through trusted backend operations, and provide the deployed API origin via
+`POSTGRES_API_URL`. Do not use the development database password or emulator
+configuration in production.
+
+## Roles and implemented functionality
+
+Public registration creates student accounts only. The API or local demo data
+determines existing account roles; clients cannot grant teacher or admin
+access. Production role provisioning is an operator-controlled backend task.
 
 Sign-in pages are role-specific: students use `/login`, teachers use
-`/teacher/login`, and administrators use `/admin/login`. These routes do not
-grant roles; the account's existing Firestore profile determines access. The
-admin workspace provides an overview and provisioning guidance, while account
-creation and role changes remain trusted backend/administrator operations.
+`/teacher/login`, and administrators use `/admin/login`.
 
-## Implemented MVP
-
-- Email/password sign-in, student registration, sign-out, and password reset.
-- Role-specific sign-in routes, student/teacher dashboards, an admin workspace,
-  profile recovery, and profile editing.
-- Teacher course creation/editing, thumbnails, draft/publish/unpublish, lesson
-  links/resources, and lesson ordering.
-- Published course search, free enrollment, enrolled-course access, video and
-  resource links, lesson completion, and course progress.
-- Firestore and Storage rules restrict course/lesson management to the owning
-  teacher. Free enrollment is student-created and server-rule-checked; lesson
-  and progress access requires an active enrollment.
-
-Course lists currently load at most 100 records per query. Search filters the
-loaded courses locally.
-
-## Deferred backend modules
+Implemented functionality includes student/teacher dashboards, account
+registration and recovery, profile editing, teacher course creation and
+publishing, lesson links/resources and ordering, free enrollment, progress
+tracking, in-app notifications, live-stream announcements, admin metrics, and
+server-graded exams in PostgreSQL mode.
 
 Paid checkout is intentionally not implemented: clients cannot create
 paid-course enrollments. Paid lessons remain locked until a trusted backend
-verifies payment and grants enrollment. Choose a provider and implement its
-server-side verification before enabling paid access. Payment and notification
-collections currently deny client reads/writes. The payment backend and
-notification repository interfaces are extension points only; they have no
-client implementation. Production teacher/admin provisioning remains outside
-the client app.
+verifies payment and grants enrollment. Push notification delivery is also
+not implemented.

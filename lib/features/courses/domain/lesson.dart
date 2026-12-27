@@ -55,4 +55,33 @@ class Lesson {
       resourceUrls: List<String>.unmodifiable(resources.cast<String>()),
     );
   }
+
+  factory Lesson.fromJson(Map<String, dynamic> data) {
+    final id = data['id'];
+    final courseId = data['courseId'];
+    final title = data['title'];
+    final description = data['description'];
+    final order = data['order'];
+    final videoUrl = data['videoUrl'];
+    final resources = data['resourceUrls'];
+    if (id is! String ||
+        courseId is! String ||
+        title is! String ||
+        description is! String ||
+        order is! int ||
+        resources is! List ||
+        resources.any((resource) => resource is! String) ||
+        (videoUrl != null && videoUrl is! String)) {
+      throw const FormatException('The lesson data is invalid.');
+    }
+    return Lesson(
+      id: id,
+      courseId: courseId,
+      title: title,
+      description: description,
+      order: order,
+      videoUrl: videoUrl,
+      resourceUrls: List<String>.unmodifiable(resources.cast<String>()),
+    );
+  }
 }

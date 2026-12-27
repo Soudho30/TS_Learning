@@ -41,6 +41,16 @@ class FirebaseAuthRepository implements AuthRepository {
   }
 
   @override
+  Future<AppUser?> getCurrentUser() async {
+    final user = _auth.currentUser;
+    if (user == null) return null;
+    final snapshot = await _users.doc(user.uid).get(
+      const GetOptions(source: Source.server),
+    );
+    return snapshot.exists ? AppUser.fromSnapshot(snapshot) : null;
+  }
+
+  @override
   Future<void> signIn({required String email, required String password}) async {
     try {
       await _auth.signInWithEmailAndPassword(

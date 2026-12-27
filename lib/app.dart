@@ -9,7 +9,7 @@ import 'core/theme/app_theme.dart';
 final appRouterProvider = Provider<GoRouter>((ref) {
   final router = createAppRouter(
     auth: ref.watch(firebaseAuthProvider),
-    firestore: ref.watch(firestoreProvider),
+    authRepository: ref.watch(authRepositoryProvider),
     onDispose: ref.onDispose,
   );
   return router;

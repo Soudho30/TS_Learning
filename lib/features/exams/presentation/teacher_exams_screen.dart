@@ -352,6 +352,7 @@ class _QuestionManagerDialog extends ConsumerWidget {
                   separatorBuilder: (_, _) => const SizedBox(height: 8),
                   itemBuilder: (_, index) {
                     final question = items[index];
+                    final correctIndex = question.correctIndex;
                     return Container(
                       padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
                       decoration: BoxDecoration(
@@ -374,8 +375,10 @@ class _QuestionManagerDialog extends ConsumerWidget {
                                 ),
                                 const SizedBox(height: 4),
                                 Text(
-                                  'Answer ${question.correctIndex + 1}: '
-                                  '${question.options[question.correctIndex]}',
+                                  correctIndex == null
+                                      ? 'Answer key unavailable'
+                                      : 'Answer ${correctIndex + 1}: '
+                                            '${question.options[correctIndex]}',
                                   style: const TextStyle(
                                     color: AppColors.success,
                                     fontSize: 13,

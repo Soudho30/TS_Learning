@@ -7,22 +7,6 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/app_widgets.dart';
 import '../../auth/domain/auth_failure.dart';
 
-final _adminCollectionCountProvider = FutureProvider.family<int, String>((
-  ref,
-  collectionName,
-) async {
-  final count = await ref
-      .watch(firestoreProvider)
-      .collection(collectionName)
-      .count()
-      .get();
-  final value = count.count;
-  if (value == null) {
-    throw StateError('The $collectionName count was not returned.');
-  }
-  return value;
-});
-
 class AdminScreen extends ConsumerWidget {
   const AdminScreen({super.key});
 
@@ -61,18 +45,10 @@ class AdminScreen extends ConsumerWidget {
                         icon: Icons.refresh_rounded,
                         tooltip: 'Refresh metrics',
                         onPressed: () {
-                          ref.invalidate(
-                            _adminCollectionCountProvider('users'),
-                          );
-                          ref.invalidate(
-                            _adminCollectionCountProvider('courses'),
-                          );
-                          ref.invalidate(
-                            _adminCollectionCountProvider('enrollments'),
-                          );
-                          ref.invalidate(
-                            _adminCollectionCountProvider('exams'),
-                          );
+                          ref.invalidate(adminMetricProvider('users'));
+                          ref.invalidate(adminMetricProvider('courses'));
+                          ref.invalidate(adminMetricProvider('enrollments'));
+                          ref.invalidate(adminMetricProvider('exams'));
                         },
                       ),
                       const SizedBox(width: 8),
@@ -332,7 +308,7 @@ class _MetricCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final count = ref.watch(_adminCollectionCountProvider(collectionName));
+    final count = ref.watch(adminMetricProvider(collectionName));
 
     return ModernPanelCard(
       padding: const EdgeInsets.all(16),
@@ -353,9 +329,8 @@ class _MetricCard extends ConsumerWidget {
                 IconButton(
                   tooltip: 'Retry',
                   visualDensity: VisualDensity.compact,
-                  onPressed: () => ref.invalidate(
-                    _adminCollectionCountProvider(collectionName),
-                  ),
+                  onPressed: () =>
+                      ref.invalidate(adminMetricProvider(collectionName)),
                   icon: const Icon(
                     Icons.refresh_rounded,
                     size: 19,

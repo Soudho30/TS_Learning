@@ -39,4 +39,33 @@ class LessonProgress {
       completedAt: (completedAt as Timestamp?)?.toDate(),
     );
   }
+
+  factory LessonProgress.fromJson(Map<String, dynamic> data) {
+    final id = data['id'];
+    final studentId = data['studentId'];
+    final courseId = data['courseId'];
+    final lessonId = data['lessonId'];
+    final completed = data['completed'];
+    if (id is! String ||
+        studentId is! String ||
+        courseId is! String ||
+        lessonId is! String ||
+        completed is! bool) {
+      throw const FormatException('The lesson progress data is invalid.');
+    }
+    return LessonProgress(
+      id: id,
+      studentId: studentId,
+      courseId: courseId,
+      lessonId: lessonId,
+      completed: completed,
+      completedAt: _dateTimeOrNull(data['completedAt']),
+    );
+  }
+}
+
+DateTime? _dateTimeOrNull(Object? value) {
+  if (value is Timestamp) return value.toDate();
+  if (value is String) return DateTime.tryParse(value);
+  return null;
 }
