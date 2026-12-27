@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../features/auth/domain/app_user.dart';
 import '../../features/auth/presentation/auth_screens.dart';
 import '../../features/auth/presentation/profile_screen.dart';
+import '../../features/auth/presentation/welcome_screen.dart';
 import '../../features/courses/presentation/course_catalog_screen.dart';
 import '../../features/courses/presentation/course_detail_screen.dart';
 import '../../features/courses/presentation/course_editor_screen.dart';
@@ -75,12 +76,13 @@ GoRouter createAppRouter({
   final refresh = AuthRouterRefresh(auth: auth, firestore: firestore);
 
   final router = GoRouter(
-    initialLocation: '/login',
+    initialLocation: '/welcome',
     refreshListenable: refresh,
     redirect: (context, state) async {
       final path = state.matchedLocation;
       final user = auth.currentUser;
       const publicRoutes = {
+        '/welcome',
         '/login',
         '/register',
         '/forgot-password',
@@ -89,7 +91,7 @@ GoRouter createAppRouter({
       };
 
       if (user == null) {
-        return publicRoutes.contains(path) ? null : '/login';
+        return publicRoutes.contains(path) ? null : '/welcome';
       }
       if (path == '/profile-recovery') return null;
 
@@ -121,7 +123,11 @@ GoRouter createAppRouter({
       GoRoute(
         path: '/',
         redirect: (context, state) =>
-            auth.currentUser == null ? '/login' : null,
+            auth.currentUser == null ? '/welcome' : null,
+      ),
+      GoRoute(
+        path: '/welcome',
+        builder: (context, state) => const WelcomeScreen(),
       ),
       GoRoute(path: '/login', builder: (context, state) => const LoginScreen()),
       GoRoute(

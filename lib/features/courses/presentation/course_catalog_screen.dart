@@ -3,6 +3,8 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/providers/firebase_providers.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/app_widgets.dart';
 import '../domain/course.dart';
 
 class CourseCatalogScreen extends ConsumerStatefulWidget {
@@ -33,6 +35,7 @@ class _CourseCatalogScreenState extends ConsumerState<CourseCatalogScreen> {
         : ref.watch(publishedCoursesProvider);
 
     return Scaffold(
+      backgroundColor: AppColors.background,
       appBar: AppBar(
         title: Text(widget.teacherMode ? 'My courses' : 'Explore courses'),
         actions: [
@@ -40,85 +43,113 @@ class _CourseCatalogScreenState extends ConsumerState<CourseCatalogScreen> {
             IconButton(
               tooltip: 'My courses',
               onPressed: () => context.push('/student/my-courses'),
-              icon: const Icon(Icons.bookmark_outline),
+              icon: const Icon(Icons.bookmark_outline_rounded),
             ),
         ],
       ),
       floatingActionButton: widget.teacherMode
           ? FloatingActionButton.extended(
               onPressed: () => context.push('/teacher/courses/new'),
-              icon: const Icon(Icons.add),
+              icon: const Icon(Icons.add_rounded),
               label: const Text('Create course'),
             )
           : null,
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-            child: TextField(
-              controller: _searchController,
-              onChanged: (value) => setState(() => _query = value.trim()),
-              decoration: InputDecoration(
-                hintText: 'Search title, teacher, or category',
-                prefixIcon: const Icon(Icons.search),
-                suffixIcon: _query.isEmpty
-                    ? null
-                    : IconButton(
-                        onPressed: () {
-                          _searchController.clear();
-                          setState(() => _query = '');
-                        },
-                        icon: const Icon(Icons.clear),
-                      ),
-              ),
-            ),
-          ),
-          Expanded(
-            child: coursesAsync.when(
-              loading: () => const Center(child: CircularProgressIndicator()),
-              error: (error, stackTrace) => _LoadError(
-                onRetry: () => widget.teacherMode && userId != null
-                    ? ref.invalidate(teacherCoursesProvider(userId))
-                    : ref.invalidate(publishedCoursesProvider),
-              ),
-              data: (courses) {
-                final query = _query.toLowerCase();
-                final visible = courses.where((course) {
-                  return query.isEmpty ||
-                      course.title.toLowerCase().contains(query) ||
-                      course.teacherName.toLowerCase().contains(query) ||
-                      course.category.toLowerCase().contains(query);
-                }).toList();
-
-                if (visible.isEmpty) {
-                  return _EmptyState(
-                    title: courses.isEmpty
-                        ? widget.teacherMode
-                              ? 'No courses yet'
-                              : 'No published courses yet'
-                        : 'No matching courses',
-                    message: courses.isEmpty
-                        ? widget.teacherMode
-                              ? 'Create a course to start building your class.'
-                              : 'Check back soon for new learning opportunities.'
-                        : 'Try a different title, teacher, or category.',
-                  );
-                }
-
-                return ListView.separated(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
-                  itemCount: visible.length,
-                  separatorBuilder: (context, index) =>
-                      const SizedBox(height: 12),
-                  itemBuilder: (context, index) => _CourseCard(
-                    course: visible[index],
-                    teacherMode: widget.teacherMode,
+      body: ResponsiveContent(
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+              child: TextField(
+                controller: _searchController,
+                onChanged: (value) => setState(() => _query = value.trim()),
+                decoration: InputDecoration(
+                  hintText: 'Search title, teacher, or category',
+                  prefixIcon: const Icon(
+                    Icons.search_rounded,
+                    color: AppColors.mutedInk,
                   ),
-                );
-              },
+                  suffixIcon: _query.isEmpty
+                      ? null
+                      : IconButton(
+                          onPressed: () {
+                            _searchController.clear();
+                            setState(() => _query = '');
+                          },
+                          icon: const Icon(Icons.clear_rounded),
+                        ),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(18),
+                    borderSide: const BorderSide(color: AppColors.border),
+                  ),
+                ),
+              ),
             ),
-          ),
-        ],
+            Expanded(
+              child: coursesAsync.when(
+                loading: () => const Center(child: CircularProgressIndicator()),
+                error: (error, stackTrace) => EmptyStateView(
+                  icon: Icons.wifi_off_rounded,
+                  title: 'Could not load courses',
+                  message: 'Check your connection and try again.',
+                  action: OutlinedButton.icon(
+                    onPressed: () => widget.teacherMode && userId != null
+                        ? ref.invalidate(teacherCoursesProvider(userId))
+                        : ref.invalidate(publishedCoursesProvider),
+                    icon: const Icon(Icons.refresh_rounded),
+                    label: const Text('Retry'),
+                  ),
+                ),
+                data: (courses) {
+                  final query = _query.toLowerCase();
+                  final visible = courses.where((course) {
+                    return query.isEmpty ||
+                        course.title.toLowerCase().contains(query) ||
+                        course.teacherName.toLowerCase().contains(query) ||
+                        course.category.toLowerCase().contains(query);
+                  }).toList();
+
+                  if (visible.isEmpty) {
+                    return EmptyStateView(
+                      icon: courses.isEmpty
+                          ? Icons.menu_book_rounded
+                          : Icons.search_off_rounded,
+                      title: courses.isEmpty
+                          ? widget.teacherMode
+                                ? 'No courses yet'
+                                : 'No published courses yet'
+                          : 'No matching courses',
+                      message: courses.isEmpty
+                          ? widget.teacherMode
+                                ? 'Create a course to start building your class.'
+                                : 'Check back soon for new learning opportunities.'
+                          : 'Try a different title, teacher, or category.',
+                      action: widget.teacherMode && courses.isEmpty
+                          ? GradientPillButton(
+                              label: 'Create course',
+                              leadingIcon: Icons.add_rounded,
+                              height: 46,
+                              onPressed: () =>
+                                  context.push('/teacher/courses/new'),
+                            )
+                          : null,
+                    );
+                  }
+
+                  return ListView.separated(
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
+                    itemCount: visible.length,
+                    separatorBuilder: (context, index) =>
+                        const SizedBox(height: 14),
+                    itemBuilder: (context, index) => _CourseCard(
+                      course: visible[index],
+                      teacherMode: widget.teacherMode,
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -135,155 +166,120 @@ class _CourseCard extends StatelessWidget {
     final destination = teacherMode
         ? '/teacher/courses/${course.id}'
         : '/student/courses/${course.id}';
-    final colors = Theme.of(context).colorScheme;
 
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: () => context.push(destination),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (course.thumbnailUrl case final url?)
-              Image.network(
-                url,
-                height: 160,
-                width: double.infinity,
-                fit: BoxFit.cover,
-                errorBuilder: (context, error, stackTrace) =>
-                    const _CoursePlaceholder(height: 120),
-              )
-            else
-              const _CoursePlaceholder(height: 120),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          course.category,
-                          style: Theme.of(context).textTheme.labelLarge
-                              ?.copyWith(color: colors.primary),
+    return ModernPanelCard(
+      onTap: () => context.push(destination),
+      padding: EdgeInsets.zero,
+      radius: 22,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Stack(
+            children: [
+              if (course.thumbnailUrl case final url?)
+                Image.network(
+                  url,
+                  height: 164,
+                  width: double.infinity,
+                  fit: BoxFit.cover,
+                  errorBuilder: (context, error, stackTrace) =>
+                      const CourseCoverPlaceholder(height: 148),
+                )
+              else
+                const CourseCoverPlaceholder(height: 140),
+              Positioned(
+                top: 12,
+                left: 12,
+                child: StatusPill(
+                  label: course.category,
+                  backgroundColor: Colors.white.withValues(alpha: 0.94),
+                  foregroundColor: AppColors.headingInk,
+                ),
+              ),
+              if (teacherMode)
+                Positioned(
+                  top: 12,
+                  right: 12,
+                  child: _CourseStatusPill(status: course.status),
+                ),
+            ],
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  course.title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: AppColors.headingInk,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.2,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    UserAvatarBadge(name: course.teacherName, radius: 13),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        course.teacherName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: AppColors.mutedInk,
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w500,
                         ),
                       ),
-                      _CourseStatusChip(
-                        course: course,
-                        teacherMode: teacherMode,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    course.title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    'By ${course.teacherName}',
-                    style: Theme.of(context).textTheme.bodyMedium,
-                  ),
-                  const SizedBox(height: 10),
-                  Text(
-                    course.isFree
-                        ? 'Free'
-                        : 'Paid • ${course.price.toStringAsFixed(2)}',
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: course.isFree ? colors.primary : colors.onSurface,
                     ),
-                  ),
-                ],
-              ),
+                    StatusPill(
+                      label: course.isFree
+                          ? 'Free'
+                          : 'Paid • ${course.price.toStringAsFixed(2)}',
+                      backgroundColor: course.isFree
+                          ? AppColors.successBg
+                          : AppColors.purpleBg,
+                      foregroundColor: course.isFree
+                          ? AppColors.success
+                          : AppColors.linkPurple,
+                    ),
+                  ],
+                ),
+              ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
 }
 
-class _CourseStatusChip extends StatelessWidget {
-  const _CourseStatusChip({required this.course, required this.teacherMode});
+class _CourseStatusPill extends StatelessWidget {
+  const _CourseStatusPill({required this.status});
 
-  final Course course;
-  final bool teacherMode;
-
-  @override
-  Widget build(BuildContext context) {
-    if (!teacherMode) {
-      return const SizedBox.shrink();
-    }
-    return Chip(
-      visualDensity: VisualDensity.compact,
-      label: Text(course.status.name),
-    );
-  }
-}
-
-class _CoursePlaceholder extends StatelessWidget {
-  const _CoursePlaceholder({required this.height});
-
-  final double height;
+  final CourseStatus status;
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      height: height,
-      width: double.infinity,
-      child: ColoredBox(
-        color: Theme.of(context).colorScheme.surfaceContainerHighest,
-        child: Icon(
-          Icons.menu_book_outlined,
-          size: 44,
-          color: Theme.of(context).colorScheme.primary,
-        ),
+    final (bg, fg, label) = switch (status) {
+      CourseStatus.published => (
+        AppColors.successBg,
+        AppColors.success,
+        'Published',
       ),
-    );
-  }
-}
-
-class _LoadError extends StatelessWidget {
-  const _LoadError({required this.onRetry});
-
-  final VoidCallback onRetry;
-
-  @override
-  Widget build(BuildContext context) {
-    return _EmptyState(
-      title: 'Could not load courses',
-      message: 'Check your connection and try again.',
-      action: OutlinedButton(onPressed: onRetry, child: const Text('Retry')),
-    );
-  }
-}
-
-class _EmptyState extends StatelessWidget {
-  const _EmptyState({required this.title, required this.message, this.action});
-
-  final String title;
-  final String message;
-  final Widget? action;
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(title, style: Theme.of(context).textTheme.titleLarge),
-            const SizedBox(height: 8),
-            Text(message, textAlign: TextAlign.center),
-            if (action != null) ...[const SizedBox(height: 16), action!],
-          ],
-        ),
+      CourseStatus.draft => (AppColors.warningBg, AppColors.warning, 'Draft'),
+      CourseStatus.unpublished => (
+        const Color(0xFFECEFF6),
+        AppColors.mutedInk,
+        'Unpublished',
       ),
-    );
+    };
+
+    return StatusPill(label: label, backgroundColor: bg, foregroundColor: fg);
   }
 }

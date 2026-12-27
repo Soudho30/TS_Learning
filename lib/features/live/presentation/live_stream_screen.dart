@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/providers/firebase_providers.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/app_widgets.dart';
 
 class LiveStreamScreen extends ConsumerWidget {
   const LiveStreamScreen({this.teacherMode = false, super.key});
@@ -23,53 +25,132 @@ class LiveStreamScreen extends ConsumerWidget {
           .where('teacherId', isEqualTo: uid);
     }
     return Scaffold(
-      appBar: AppBar(title: Text(teacherMode ? 'Manage live streams' : 'Live streams')),
+      backgroundColor: AppColors.background,
+      appBar: AppBar(
+        title: Text(teacherMode ? 'Manage live streams' : 'Live streams'),
+      ),
       floatingActionButton: teacherMode
           ? FloatingActionButton.extended(
               onPressed: () => _createStream(context, ref),
-              icon: const Icon(Icons.add),
+              icon: const Icon(Icons.add_rounded),
               label: const Text('Add stream'),
             )
           : null,
-      body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-        stream: streamQuery.snapshots(),
-        builder: (context, snapshot) {
-          if (snapshot.hasError) {
-            return const Center(child: Text('Live streams could not be loaded.'));
-          }
-          if (!snapshot.hasData) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          if (snapshot.data!.docs.isEmpty) {
-            return Center(
-              child: Text(
-                teacherMode
-                    ? 'Create a live stream announcement.'
-                    : 'No live streams are active.',
-              ),
-            );
-          }
-          return ListView.separated(
-            padding: const EdgeInsets.all(16),
-            itemCount: snapshot.data!.docs.length,
-            separatorBuilder: (_, _) => const SizedBox(height: 8),
-            itemBuilder: (context, index) {
-              final document = snapshot.data!.docs[index];
-              final data = document.data();
-              final title = data['title'] as String? ?? 'Live class';
-              final url = data['youtubeUrl'] as String? ?? '';
-              final isLive = data['isLive'] as bool? ?? false;
-              return Card(
-                child: ListTile(
-                  leading: const Icon(Icons.live_tv),
-                  title: Text(title),
-                  subtitle: Text(
-                    teacherMode
-                        ? (isLive ? 'Live now' : 'Scheduled/offline')
-                        : 'Open YouTube Live',
+      body: ResponsiveContent(
+        child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+          stream: streamQuery.snapshots(),
+          builder: (context, snapshot) {
+            if (snapshot.hasError) {
+              return const EmptyStateView(
+                icon: Icons.wifi_off_rounded,
+                title: 'Streams unavailable',
+                message: 'Live streams could not be loaded.',
+              );
+            }
+            if (!snapshot.hasData) {
+              return const Center(child: CircularProgressIndicator());
+            }
+            if (snapshot.data!.docs.isEmpty) {
+              return EmptyStateView(
+                icon: Icons.live_tv_rounded,
+                title: teacherMode
+                    ? 'No live streams yet'
+                    : 'No live streams right now',
+                message: teacherMode
+                    ? 'Create a live stream announcement for your students.'
+                    : 'Check back soon when a teacher starts a live class.',
+                action: teacherMode
+                    ? GradientPillButton(
+                        label: 'Add stream',
+                        leadingIcon: Icons.add_rounded,
+                        height: 46,
+                        onPressed: () => _createStream(context, ref),
+                      )
+                    : null,
+              );
+            }
+            return ListView.separated(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
+              itemCount: snapshot.data!.docs.length,
+              separatorBuilder: (_, _) => const SizedBox(height: 10),
+              itemBuilder: (context, index) {
+                final document = snapshot.data!.docs[index];
+                final data = document.data();
+                final title = data['title'] as String? ?? 'Live class';
+                final url = data['youtubeUrl'] as String? ?? '';
+                final isLive = data['isLive'] as bool? ?? false;
+
+                return ModernPanelCard(
+                  onTap: !isLive || url.isEmpty
+                      ? null
+                      : () async {
+                          final uri = Uri.tryParse(url);
+                          if (uri != null) {
+                            await launchUrl(
+                              uri,
+                              mode: LaunchMode.externalApplication,
+                            );
+                          }
+                        },
+                  padding: EdgeInsets.fromLTRB(
+                    14,
+                    14,
+                    teacherMode ? 6 : 14,
+                    14,
                   ),
-                  trailing: teacherMode
-                      ? PopupMenuButton<String>(
+                  child: Row(
+                    children: [
+                      GradientIconBadge(
+                        icon: isLive
+                            ? Icons.live_tv_rounded
+                            : Icons.schedule_rounded,
+                        colors: isLive
+                            ? const [Color(0xFFE11D48), Color(0xFFF43F5E)]
+                            : const [Color(0xFF64748B), Color(0xFF94A3B8)],
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            StatusPill(
+                              label: isLive ? 'LIVE NOW' : 'Offline',
+                              icon: isLive ? Icons.circle : Icons.pause_rounded,
+                              backgroundColor: isLive
+                                  ? AppColors.liveRedBg
+                                  : const Color(0xFFECEFF6),
+                              foregroundColor: isLive
+                                  ? AppColors.liveRed
+                                  : AppColors.mutedInk,
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              title,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: AppColors.headingInk,
+                                fontSize: 15.5,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              teacherMode
+                                  ? (isLive
+                                        ? 'Tap to open YouTube Live'
+                                        : 'Scheduled / offline')
+                                  : 'Tap to open YouTube Live',
+                              style: const TextStyle(
+                                color: AppColors.mutedInk,
+                                fontSize: 12.5,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (teacherMode)
+                        PopupMenuButton<String>(
                           onSelected: (action) async {
                             if (action == 'toggle') {
                               await document.reference.update({
@@ -97,23 +178,22 @@ class LiveStreamScreen extends ConsumerWidget {
                             ),
                           ],
                         )
-                      : const Icon(Icons.open_in_new),
-                  onTap: !isLive || url.isEmpty
-                      ? null
-                      : () async {
-                          final uri = Uri.tryParse(url);
-                          if (uri != null) {
-                            await launchUrl(
-                              uri,
-                              mode: LaunchMode.externalApplication,
-                            );
-                          }
-                        },
-                ),
-              );
-            },
-          );
-        },
+                      else
+                        const SoftIconBadge(
+                          icon: Icons.open_in_new_rounded,
+                          size: 36,
+                          iconSize: 18,
+                          radius: 11,
+                          backgroundColor: AppColors.liveRedBg,
+                          iconColor: AppColors.liveRed,
+                        ),
+                    ],
+                  ),
+                );
+              },
+            );
+          },
+        ),
       ),
     );
   }
@@ -248,11 +328,10 @@ class _LiveStreamEditorDialogState extends State<_LiveStreamEditorDialog> {
               validator: (value) =>
                   value == null || value.trim().isEmpty ? 'Required' : null,
             ),
+            const SizedBox(height: 12),
             TextFormField(
               controller: _youtubeUrl,
-              decoration: const InputDecoration(
-                labelText: 'YouTube Live URL',
-              ),
+              decoration: const InputDecoration(labelText: 'YouTube Live URL'),
               keyboardType: TextInputType.url,
               validator: (value) {
                 final uri = Uri.tryParse(value?.trim() ?? '');
@@ -263,6 +342,7 @@ class _LiveStreamEditorDialogState extends State<_LiveStreamEditorDialog> {
                     : null;
               },
             ),
+            const SizedBox(height: 8),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               title: const Text('Live now'),

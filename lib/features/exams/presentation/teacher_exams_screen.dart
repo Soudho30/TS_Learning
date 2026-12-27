@@ -2,6 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/providers/firebase_providers.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/app_widgets.dart';
 import '../domain/exam.dart';
 
 class TeacherExamsScreen extends ConsumerWidget {
@@ -13,58 +15,113 @@ class TeacherExamsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final exams = ref.watch(_teacherExamsProvider(courseId));
     return Scaffold(
+      backgroundColor: AppColors.background,
       appBar: AppBar(title: const Text('Manage exams')),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _editExam(context, ref, null),
-        icon: const Icon(Icons.add),
+        icon: const Icon(Icons.add_rounded),
         label: const Text('Add exam'),
       ),
-      body: exams.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (_, _) => const Center(child: Text('Exams could not be loaded.')),
-        data: (items) {
-          if (items.isEmpty) {
-            return const Center(
-              child: Text('Create an exam and add its questions.'),
-            );
-          }
-          return ListView.separated(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
-            itemCount: items.length,
-            separatorBuilder: (_, _) => const SizedBox(height: 8),
-            itemBuilder: (context, index) {
-              final exam = items[index];
-              return Card(
-                child: ListTile(
-                  title: Text(exam.title),
-                  subtitle: Text(
-                    '${exam.durationMinutes} minutes - ${exam.passingScore}% pass',
-                  ),
-                  trailing: PopupMenuButton<String>(
-                    onSelected: (action) async {
-                      if (action == 'edit') {
-                        await _editExam(context, ref, exam);
-                      } else if (action == 'questions') {
-                        await _editQuestions(context, ref, exam);
-                      } else if (action == 'delete') {
-                        await _deleteExam(context, ref, exam);
-                      }
-                    },
-                    itemBuilder: (_) => const [
-                      PopupMenuItem(value: 'edit', child: Text('Edit details')),
-                      PopupMenuItem(
-                        value: 'questions',
-                        child: Text('Manage questions'),
-                      ),
-                      PopupMenuItem(value: 'delete', child: Text('Delete')),
-                    ],
-                  ),
-                  onTap: () => _editQuestions(context, ref, exam),
+      body: ResponsiveContent(
+        child: exams.when(
+          loading: () => const Center(child: CircularProgressIndicator()),
+          error: (_, _) => const EmptyStateView(
+            icon: Icons.wifi_off_rounded,
+            title: 'Exams unavailable',
+            message: 'Exams could not be loaded.',
+          ),
+          data: (items) {
+            if (items.isEmpty) {
+              return EmptyStateView(
+                icon: Icons.quiz_outlined,
+                title: 'No exams yet',
+                message: 'Create an exam and add its questions.',
+                action: GradientPillButton(
+                  label: 'Add exam',
+                  leadingIcon: Icons.add_rounded,
+                  height: 46,
+                  onPressed: () => _editExam(context, ref, null),
                 ),
               );
-            },
-          );
-        },
+            }
+            return ListView.separated(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
+              itemCount: items.length,
+              separatorBuilder: (_, _) => const SizedBox(height: 10),
+              itemBuilder: (context, index) {
+                final exam = items[index];
+                return ModernPanelCard(
+                  onTap: () => _editQuestions(context, ref, exam),
+                  padding: const EdgeInsets.fromLTRB(14, 12, 6, 12),
+                  child: Row(
+                    children: [
+                      const GradientIconBadge(
+                        icon: Icons.quiz_rounded,
+                        colors: [AppColors.indigo, AppColors.violet],
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              exam.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: AppColors.headingInk,
+                                fontSize: 15.5,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 4,
+                              children: [
+                                StatusPill(
+                                  label: '${exam.durationMinutes} min',
+                                  icon: Icons.schedule_rounded,
+                                ),
+                                StatusPill(
+                                  label: '${exam.passingScore}% pass',
+                                  backgroundColor: AppColors.successBg,
+                                  foregroundColor: AppColors.success,
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                      PopupMenuButton<String>(
+                        onSelected: (action) async {
+                          if (action == 'edit') {
+                            await _editExam(context, ref, exam);
+                          } else if (action == 'questions') {
+                            await _editQuestions(context, ref, exam);
+                          } else if (action == 'delete') {
+                            await _deleteExam(context, ref, exam);
+                          }
+                        },
+                        itemBuilder: (_) => const [
+                          PopupMenuItem(
+                            value: 'edit',
+                            child: Text('Edit details'),
+                          ),
+                          PopupMenuItem(
+                            value: 'questions',
+                            child: Text('Manage questions'),
+                          ),
+                          PopupMenuItem(value: 'delete', child: Text('Delete')),
+                        ],
+                      ),
+                    ],
+                  ),
+                );
+              },
+            );
+          },
+        ),
       ),
     );
   }
@@ -139,8 +196,10 @@ class TeacherExamsScreen extends ConsumerWidget {
   }
 }
 
-final _teacherExamsProvider =
-    StreamProvider.family<List<Exam>, String>((ref, courseId) {
+final _teacherExamsProvider = StreamProvider.family<List<Exam>, String>((
+  ref,
+  courseId,
+) {
   return ref.read(examRepositoryProvider).watchCourseExams(courseId);
 });
 
@@ -207,12 +266,16 @@ class _ExamEditorDialogState extends State<_ExamEditorDialog> {
               validator: (value) =>
                   value == null || value.trim().isEmpty ? 'Required' : null,
             ),
+            const SizedBox(height: 12),
             TextFormField(
               controller: _duration,
-              decoration: const InputDecoration(labelText: 'Duration (minutes)'),
+              decoration: const InputDecoration(
+                labelText: 'Duration (minutes)',
+              ),
               keyboardType: TextInputType.number,
               validator: _durationValidator,
             ),
+            const SizedBox(height: 12),
             TextFormField(
               controller: _passing,
               decoration: const InputDecoration(labelText: 'Passing score (%)'),
@@ -279,30 +342,63 @@ class _QuestionManagerDialog extends ConsumerWidget {
           error: (_, _) =>
               const Center(child: Text('Questions could not be loaded.')),
           data: (items) => items.isEmpty
-              ? const Center(child: Text('No questions yet.'))
+              ? const EmptyStateView(
+                  icon: Icons.help_outline_rounded,
+                  title: 'No questions yet',
+                  message: 'Add your first multiple-choice question below.',
+                )
               : ListView.separated(
                   itemCount: items.length,
-                  separatorBuilder: (_, _) => const Divider(),
+                  separatorBuilder: (_, _) => const SizedBox(height: 8),
                   itemBuilder: (_, index) {
                     final question = items[index];
-                    return ListTile(
-                      title: Text(question.question),
-                      subtitle: Text(
-                        'Answer ${question.correctIndex + 1}: '
-                        '${question.options[question.correctIndex]}',
+                    return Container(
+                      padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
+                      decoration: BoxDecoration(
+                        color: AppColors.surfaceSoft,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: AppColors.border),
                       ),
-                      trailing: IconButton(
-                        tooltip: 'Delete question',
-                        onPressed: () async {
-                          await ref
-                              .read(examRepositoryProvider)
-                              .deleteQuestion(
-                                examId: exam.id,
-                                questionId: question.id,
-                              );
-                          ref.invalidate(_questionsProvider(exam.id));
-                        },
-                        icon: const Icon(Icons.delete_outline),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  '${index + 1}. ${question.question}',
+                                  style: const TextStyle(
+                                    color: AppColors.headingInk,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  'Answer ${question.correctIndex + 1}: '
+                                  '${question.options[question.correctIndex]}',
+                                  style: const TextStyle(
+                                    color: AppColors.success,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'Delete question',
+                            onPressed: () async {
+                              await ref
+                                  .read(examRepositoryProvider)
+                                  .deleteQuestion(
+                                    examId: exam.id,
+                                    questionId: question.id,
+                                  );
+                              ref.invalidate(_questionsProvider(exam.id));
+                            },
+                            icon: const Icon(Icons.delete_outline_rounded),
+                          ),
+                        ],
                       ),
                     );
                   },
@@ -331,7 +427,9 @@ class _QuestionManagerDialog extends ConsumerWidget {
       builder: (_) => const _QuestionEditorDialog(),
     );
     if (draft == null) return;
-    await ref.read(examRepositoryProvider).saveQuestion(
+    await ref
+        .read(examRepositoryProvider)
+        .saveQuestion(
           examId: exam.id,
           question: draft.question,
           options: draft.options,
@@ -340,8 +438,10 @@ class _QuestionManagerDialog extends ConsumerWidget {
   }
 }
 
-final _questionsProvider =
-    StreamProvider.family<List<ExamQuestion>, String>((ref, examId) {
+final _questionsProvider = StreamProvider.family<List<ExamQuestion>, String>((
+  ref,
+  examId,
+) {
   return ref.read(examRepositoryProvider).watchQuestions(examId);
 });
 
@@ -406,20 +506,22 @@ class _QuestionEditorDialogState extends State<_QuestionEditorDialog> {
                   },
                   child: Column(
                     children: [
-                      for (var index = 0;
-                          index < _options.length;
-                          index++)
-                        RadioListTile<int>(
-                          value: index,
-                          title: TextFormField(
-                            controller: _options[index],
-                            decoration: InputDecoration(
-                              labelText: 'Option ${index + 1}',
+                      for (var index = 0; index < _options.length; index++)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: RadioListTile<int>(
+                            contentPadding: EdgeInsets.zero,
+                            value: index,
+                            title: TextFormField(
+                              controller: _options[index],
+                              decoration: InputDecoration(
+                                labelText: 'Option ${index + 1}',
+                              ),
+                              validator: (value) =>
+                                  value == null || value.trim().isEmpty
+                                  ? 'Required'
+                                  : null,
                             ),
-                            validator: (value) => value == null ||
-                                    value.trim().isEmpty
-                                ? 'Required'
-                                : null,
                           ),
                         ),
                     ],

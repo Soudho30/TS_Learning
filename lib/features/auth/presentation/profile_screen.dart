@@ -2,6 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/providers/firebase_providers.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/app_widgets.dart';
 import '../domain/app_user.dart';
 import '../domain/auth_failure.dart';
 import 'auth_form_validators.dart';
@@ -14,20 +16,26 @@ class ProfileScreen extends ConsumerWidget {
     final userAsync = ref.watch(currentAppUserProvider);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Profile')),
+      backgroundColor: AppColors.background,
       body: userAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (error, stackTrace) => const Center(
-          child: Padding(
-            padding: EdgeInsets.all(24),
-            child: Text(
-              'Your profile could not be loaded. Check your connection.',
-              textAlign: TextAlign.center,
-            ),
+        error: (error, stackTrace) => Scaffold(
+          appBar: AppBar(title: const Text('Profile')),
+          body: const EmptyStateView(
+            icon: Icons.wifi_off_rounded,
+            title: 'Profile unavailable',
+            message: 'Your profile could not be loaded. Check your connection.',
           ),
         ),
         data: (user) => user == null
-            ? const Center(child: Text('Your profile is unavailable.'))
+            ? Scaffold(
+                appBar: AppBar(title: const Text('Profile')),
+                body: const EmptyStateView(
+                  icon: Icons.person_off_outlined,
+                  title: 'Profile unavailable',
+                  message: 'Your profile is unavailable.',
+                ),
+              )
             : _ProfileForm(user: user),
       ),
     );
@@ -90,92 +98,176 @@ class _ProfileFormState extends ConsumerState<_ProfileForm> {
 
   @override
   Widget build(BuildContext context) {
-    final photoUrl = widget.user.photoUrl;
-    final initials = widget.user.name.isEmpty
-        ? '?'
-        : widget.user.name[0].toUpperCase();
+    final roleLabel = switch (widget.user.role) {
+      UserRole.student => 'Student',
+      UserRole.teacher => 'Teacher',
+      UserRole.admin => 'Administrator',
+    };
 
     return Form(
       key: _formKey,
       child: ListView(
-        padding: const EdgeInsets.all(20),
+        padding: const EdgeInsets.only(bottom: 36),
         children: [
-          Center(
-            child: CircleAvatar(
-              radius: 42,
-              child: photoUrl == null
-                  ? Text(
-                      initials,
-                      style: Theme.of(context).textTheme.headlineSmall,
-                    )
-                  : ClipOval(
-                      child: Image.network(
-                        photoUrl,
-                        width: 84,
-                        height: 84,
-                        fit: BoxFit.cover,
-                        errorBuilder: (context, error, stackTrace) => Center(
-                          child: Text(
-                            initials,
-                            style: Theme.of(context).textTheme.headlineSmall,
-                          ),
+          GradientHeaderPanel(
+            padding: const EdgeInsets.fromLTRB(12, 8, 20, 28),
+            child: ResponsiveContent(
+              maxWidth: 640,
+              child: Column(
+                children: [
+                  Row(
+                    children: [
+                      IconButton(
+                        tooltip: 'Back',
+                        onPressed: () => Navigator.maybePop(context),
+                        icon: const Icon(
+                          Icons.arrow_back_rounded,
+                          color: Colors.white,
                         ),
                       ),
+                      const SizedBox(width: 4),
+                      const Text(
+                        'My profile',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 20,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  UserAvatarBadge(
+                    name: widget.user.name,
+                    photoUrl: widget.user.photoUrl,
+                    radius: 42,
+                    onDark: true,
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    widget.user.name,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 22,
+                      fontWeight: FontWeight.w800,
                     ),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    widget.user.email,
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.88),
+                      fontSize: 13.5,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  StatusPill(
+                    label: roleLabel,
+                    backgroundColor: Colors.white.withValues(alpha: 0.20),
+                    foregroundColor: Colors.white,
+                  ),
+                ],
+              ),
             ),
           ),
-          const SizedBox(height: 24),
-          TextFormField(
-            controller: _nameController,
-            decoration: const InputDecoration(labelText: 'Name'),
-            textCapitalization: TextCapitalization.words,
-            maxLength: 100,
-            validator: AuthFormValidators.name,
-          ),
-          const SizedBox(height: 12),
-          TextFormField(
-            initialValue: widget.user.email,
-            decoration: const InputDecoration(
-              labelText: 'Email',
-              helperText: 'Email address changes are not available in-app.',
+          ResponsiveContent(
+            maxWidth: 640,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 22, 20, 0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  ModernPanelCard(
+                    padding: const EdgeInsets.all(18),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const SectionHeader(title: 'Account details'),
+                        const SizedBox(height: 14),
+                        TextFormField(
+                          controller: _nameController,
+                          decoration: const InputDecoration(
+                            labelText: 'Name',
+                            prefixIcon: Icon(Icons.person_outline_rounded),
+                          ),
+                          textCapitalization: TextCapitalization.words,
+                          maxLength: 100,
+                          validator: AuthFormValidators.name,
+                        ),
+                        const SizedBox(height: 12),
+                        TextFormField(
+                          initialValue: widget.user.email,
+                          decoration: const InputDecoration(
+                            labelText: 'Email',
+                            helperText:
+                                'Email address changes are not available '
+                                'in-app.',
+                            prefixIcon: Icon(Icons.mail_outline_rounded),
+                          ),
+                          readOnly: true,
+                        ),
+                        const SizedBox(height: 12),
+                        TextFormField(
+                          controller: _photoController,
+                          decoration: const InputDecoration(
+                            labelText: 'Profile photo URL (optional)',
+                            hintText: 'https://...',
+                            prefixIcon: Icon(Icons.link_rounded),
+                          ),
+                          keyboardType: TextInputType.url,
+                          maxLength: 2048,
+                          validator: _photoUrlValidator,
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (_error != null) ...[
+                    const SizedBox(height: 14),
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: AppColors.liveRedBg,
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Text(
+                        _error!,
+                        style: const TextStyle(
+                          color: AppColors.liveRed,
+                          fontWeight: FontWeight.w500,
+                        ),
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  ],
+                  if (_success != null) ...[
+                    const SizedBox(height: 14),
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: AppColors.successBg,
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Text(
+                        _success!,
+                        style: const TextStyle(
+                          color: AppColors.success,
+                          fontWeight: FontWeight.w600,
+                        ),
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 22),
+                  GradientPillButton(
+                    label: 'Save profile',
+                    leadingIcon: Icons.check_rounded,
+                    isLoading: _isSaving,
+                    onPressed: _isSaving ? null : _save,
+                  ),
+                ],
+              ),
             ),
-            readOnly: true,
-          ),
-          const SizedBox(height: 12),
-          TextFormField(
-            controller: _photoController,
-            decoration: const InputDecoration(
-              labelText: 'Profile photo URL (optional)',
-              hintText: 'https://...',
-            ),
-            keyboardType: TextInputType.url,
-            maxLength: 2048,
-            validator: _photoUrlValidator,
-          ),
-          if (_error != null) ...[
-            const SizedBox(height: 8),
-            Text(
-              _error!,
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
-            ),
-          ],
-          if (_success != null) ...[
-            const SizedBox(height: 8),
-            Text(
-              _success!,
-              style: TextStyle(color: Theme.of(context).colorScheme.primary),
-            ),
-          ],
-          const SizedBox(height: 20),
-          FilledButton(
-            onPressed: _isSaving ? null : _save,
-            child: _isSaving
-                ? const SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Text('Save profile'),
           ),
         ],
       ),

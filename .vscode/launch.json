@@ -1,0 +1,23 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "T&S Learning (Chrome - Local Emulators)",
+      "request": "launch",
+      "type": "dart",
+      "deviceId": "chrome",
+      "toolArgs": [
+        "--dart-define=USE_FIREBASE_EMULATORS=true"
+      ]
+    },
+    {
+      "name": "T&S Learning (Android Emulator - Local Emulators)",
+      "request": "launch",
+      "type": "dart",
+      "toolArgs": [
+        "--dart-define=USE_FIREBASE_EMULATORS=true",
+        "--dart-define=FIREBASE_EMULATOR_HOST=10.0.2.2"
+      ]
+    }
+  ]
+}

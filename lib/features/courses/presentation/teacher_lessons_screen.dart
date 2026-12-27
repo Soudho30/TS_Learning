@@ -2,6 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/providers/firebase_providers.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/app_widgets.dart';
 import '../domain/course_failure.dart';
 import '../domain/lesson.dart';
 
@@ -15,99 +17,177 @@ class TeacherLessonsScreen extends ConsumerWidget {
     final lessonsAsync = ref.watch(courseLessonsProvider(courseId));
 
     return Scaffold(
+      backgroundColor: AppColors.background,
       appBar: AppBar(title: const Text('Manage lessons')),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _editLesson(context, ref, null, 0),
-        icon: const Icon(Icons.add),
+        icon: const Icon(Icons.add_rounded),
         label: const Text('Add lesson'),
       ),
-      body: lessonsAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (error, stackTrace) => Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Text('Lessons could not be loaded.'),
-                const SizedBox(height: 12),
-                OutlinedButton(
-                  onPressed: () =>
-                      ref.invalidate(courseLessonsProvider(courseId)),
-                  child: const Text('Retry'),
-                ),
-              ],
+      body: ResponsiveContent(
+        child: lessonsAsync.when(
+          loading: () => const Center(child: CircularProgressIndicator()),
+          error: (error, stackTrace) => EmptyStateView(
+            icon: Icons.wifi_off_rounded,
+            title: 'Lessons unavailable',
+            message: 'Lessons could not be loaded.',
+            action: OutlinedButton.icon(
+              onPressed: () => ref.invalidate(courseLessonsProvider(courseId)),
+              icon: const Icon(Icons.refresh_rounded),
+              label: const Text('Retry'),
             ),
           ),
-        ),
-        data: (lessons) {
-          if (lessons.isEmpty) {
-            return const Center(
-              child: Padding(
-                padding: EdgeInsets.all(24),
-                child: Text(
-                  'Add your first lesson with a video link or document resource.',
-                  textAlign: TextAlign.center,
+          data: (lessons) {
+            if (lessons.isEmpty) {
+              return EmptyStateView(
+                icon: Icons.video_library_outlined,
+                title: 'No lessons yet',
+                message:
+                    'Add your first lesson with a video link or document '
+                    'resource.',
+                action: GradientPillButton(
+                  label: 'Add lesson',
+                  leadingIcon: Icons.add_rounded,
+                  height: 46,
+                  onPressed: () => _editLesson(context, ref, null, 0),
                 ),
-              ),
-            );
-          }
+              );
+            }
 
-          return ListView.separated(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
-            itemCount: lessons.length,
-            separatorBuilder: (context, index) => const SizedBox(height: 8),
-            itemBuilder: (context, index) {
-              final lesson = lessons[index];
-              return Card(
-                child: ListTile(
-                  leading: CircleAvatar(child: Text('${index + 1}')),
-                  title: Text(lesson.title),
-                  subtitle: Text(
-                    [
-                      if (lesson.videoUrl != null) 'Video',
-                      if (lesson.resourceUrls.isNotEmpty)
-                        '${lesson.resourceUrls.length} resource(s)',
-                    ].join(' • ').ifEmpty('No resources added'),
-                  ),
+            return ListView.separated(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
+              itemCount: lessons.length,
+              separatorBuilder: (context, index) => const SizedBox(height: 10),
+              itemBuilder: (context, index) {
+                final lesson = lessons[index];
+                return ModernPanelCard(
                   onTap: () =>
                       _editLesson(context, ref, lesson, lessons.length),
-                  trailing: PopupMenuButton<String>(
-                    onSelected: (action) async {
-                      if (action == 'edit') {
-                        await _editLesson(context, ref, lesson, lessons.length);
-                      } else if (action == 'up' && index > 0) {
-                        await _move(context, ref, lessons, index, index - 1);
-                      } else if (action == 'down' &&
-                          index < lessons.length - 1) {
-                        await _move(context, ref, lessons, index, index + 1);
-                      } else if (action == 'delete') {
-                        await _delete(context, ref, lesson);
-                      }
-                    },
-                    itemBuilder: (context) => [
-                      const PopupMenuItem(value: 'edit', child: Text('Edit')),
-                      if (index > 0)
-                        const PopupMenuItem(
-                          value: 'up',
-                          child: Text('Move up'),
+                  padding: const EdgeInsets.fromLTRB(14, 12, 6, 12),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 42,
+                        height: 42,
+                        decoration: BoxDecoration(
+                          gradient: AppColors.brandGradient,
+                          borderRadius: BorderRadius.circular(13),
                         ),
-                      if (index < lessons.length - 1)
-                        const PopupMenuItem(
-                          value: 'down',
-                          child: Text('Move down'),
+                        child: Center(
+                          child: Text(
+                            '${index + 1}',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w800,
+                              fontSize: 15,
+                            ),
+                          ),
                         ),
-                      const PopupMenuItem(
-                        value: 'delete',
-                        child: Text('Delete'),
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              lesson.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: AppColors.headingInk,
+                                fontSize: 15.5,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 4,
+                              children: [
+                                if (lesson.videoUrl != null)
+                                  const StatusPill(
+                                    label: 'Video',
+                                    icon: Icons.play_circle_outline_rounded,
+                                  ),
+                                if (lesson.resourceUrls.isNotEmpty)
+                                  StatusPill(
+                                    label:
+                                        '${lesson.resourceUrls.length} '
+                                        'resource(s)',
+                                    icon: Icons.description_outlined,
+                                    backgroundColor: AppColors.purpleBg,
+                                    foregroundColor: AppColors.linkPurple,
+                                  ),
+                                if (lesson.videoUrl == null &&
+                                    lesson.resourceUrls.isEmpty)
+                                  const StatusPill(
+                                    label: 'No resources',
+                                    backgroundColor: Color(0xFFECEFF6),
+                                    foregroundColor: AppColors.mutedInk,
+                                  ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                      PopupMenuButton<String>(
+                        onSelected: (action) async {
+                          if (action == 'edit') {
+                            await _editLesson(
+                              context,
+                              ref,
+                              lesson,
+                              lessons.length,
+                            );
+                          } else if (action == 'up' && index > 0) {
+                            await _move(
+                              context,
+                              ref,
+                              lessons,
+                              index,
+                              index - 1,
+                            );
+                          } else if (action == 'down' &&
+                              index < lessons.length - 1) {
+                            await _move(
+                              context,
+                              ref,
+                              lessons,
+                              index,
+                              index + 1,
+                            );
+                          } else if (action == 'delete') {
+                            await _delete(context, ref, lesson);
+                          }
+                        },
+                        itemBuilder: (context) => [
+                          const PopupMenuItem(
+                            value: 'edit',
+                            child: Text('Edit'),
+                          ),
+                          if (index > 0)
+                            const PopupMenuItem(
+                              value: 'up',
+                              child: Text('Move up'),
+                            ),
+                          if (index < lessons.length - 1)
+                            const PopupMenuItem(
+                              value: 'down',
+                              child: Text('Move down'),
+                            ),
+                          const PopupMenuItem(
+                            value: 'delete',
+                            child: Text('Delete'),
+                          ),
+                        ],
                       ),
                     ],
                   ),
-                ),
-              );
-            },
-          );
-        },
+                );
+              },
+            );
+          },
+        ),
       ),
     );
   }
@@ -200,8 +280,9 @@ class TeacherLessonsScreen extends ConsumerWidget {
   }
 
   void _showMessage(BuildContext context, String message) {
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(message)));
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
   }
 }
 
@@ -379,8 +460,4 @@ class _LessonEditorDialogState extends State<_LessonEditorDialog> {
         uri.hasAuthority &&
         (uri.scheme == 'https' || uri.scheme == 'http');
   }
-}
-
-extension on String {
-  String ifEmpty(String fallback) => isEmpty ? fallback : this;
 }

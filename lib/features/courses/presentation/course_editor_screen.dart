@@ -6,6 +6,8 @@ import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/providers/firebase_providers.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/app_widgets.dart';
 import '../../auth/domain/app_user.dart';
 import '../domain/course.dart';
 import '../domain/course_failure.dart';
@@ -147,7 +149,11 @@ class _CourseEditorScreenState extends ConsumerState<CourseEditorScreen> {
             const Scaffold(body: Center(child: CircularProgressIndicator())),
         error: (error, stackTrace) => Scaffold(
           appBar: AppBar(title: const Text('Edit course')),
-          body: const Center(child: Text('Course could not be loaded.')),
+          body: const EmptyStateView(
+            icon: Icons.error_outline_rounded,
+            title: 'Course unavailable',
+            message: 'Course could not be loaded.',
+          ),
         ),
         data: (course) {
           _initialize(course);
@@ -161,77 +167,108 @@ class _CourseEditorScreenState extends ConsumerState<CourseEditorScreen> {
 
   Widget _buildForm(BuildContext context) {
     return Scaffold(
+      backgroundColor: AppColors.background,
       appBar: AppBar(
         title: Text(widget.courseId == null ? 'Create course' : 'Edit course'),
       ),
       body: SafeArea(
-        child: Form(
-          key: _formKey,
-          child: ListView(
-            padding: const EdgeInsets.all(20),
-            children: [
-              _ThumbnailPicker(
-                image: _thumbnail,
-                thumbnailUrl: _currentThumbnailUrl,
-                onTap: _isSaving ? null : _pickThumbnail,
-              ),
-              const SizedBox(height: 20),
-              TextFormField(
-                controller: _titleController,
-                decoration: const InputDecoration(labelText: 'Course title'),
-                textCapitalization: TextCapitalization.sentences,
-                maxLength: 120,
-                validator: _requiredValidator,
-              ),
-              const SizedBox(height: 12),
-              TextFormField(
-                controller: _descriptionController,
-                decoration: const InputDecoration(labelText: 'Description'),
-                textCapitalization: TextCapitalization.sentences,
-                minLines: 3,
-                maxLines: 6,
-                maxLength: 4000,
-                validator: _requiredValidator,
-              ),
-              const SizedBox(height: 12),
-              TextFormField(
-                controller: _categoryController,
-                decoration: const InputDecoration(labelText: 'Category'),
-                textCapitalization: TextCapitalization.words,
-                maxLength: 60,
-                validator: _requiredValidator,
-              ),
-              const SizedBox(height: 12),
-              TextFormField(
-                controller: _priceController,
-                decoration: const InputDecoration(
-                  labelText: 'Price amount',
-                  helperText: 'Enter 0 for a free course.',
+        child: ResponsiveContent(
+          maxWidth: 640,
+          child: Form(
+            key: _formKey,
+            child: ListView(
+              padding: const EdgeInsets.all(20),
+              children: [
+                _ThumbnailPicker(
+                  image: _thumbnail,
+                  thumbnailUrl: _currentThumbnailUrl,
+                  onTap: _isSaving ? null : _pickThumbnail,
                 ),
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
+                const SizedBox(height: 18),
+                ModernPanelCard(
+                  padding: const EdgeInsets.all(18),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const SectionHeader(title: 'Course details'),
+                      const SizedBox(height: 14),
+                      TextFormField(
+                        controller: _titleController,
+                        decoration: const InputDecoration(
+                          labelText: 'Course title',
+                          prefixIcon: Icon(Icons.title_rounded),
+                        ),
+                        textCapitalization: TextCapitalization.sentences,
+                        maxLength: 120,
+                        validator: _requiredValidator,
+                      ),
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: _descriptionController,
+                        decoration: const InputDecoration(
+                          labelText: 'Description',
+                          alignLabelWithHint: true,
+                        ),
+                        textCapitalization: TextCapitalization.sentences,
+                        minLines: 3,
+                        maxLines: 6,
+                        maxLength: 4000,
+                        validator: _requiredValidator,
+                      ),
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: _categoryController,
+                        decoration: const InputDecoration(
+                          labelText: 'Category',
+                          prefixIcon: Icon(Icons.category_outlined),
+                        ),
+                        textCapitalization: TextCapitalization.words,
+                        maxLength: 60,
+                        validator: _requiredValidator,
+                      ),
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: _priceController,
+                        decoration: const InputDecoration(
+                          labelText: 'Price amount',
+                          helperText: 'Enter 0 for a free course.',
+                          prefixIcon: Icon(Icons.sell_outlined),
+                        ),
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        validator: _priceValidator,
+                      ),
+                    ],
+                  ),
                 ),
-                validator: _priceValidator,
-              ),
-              if (_error != null) ...[
-                const SizedBox(height: 12),
-                Text(
-                  _error!,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                if (_error != null) ...[
+                  const SizedBox(height: 14),
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: AppColors.liveRedBg,
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Text(
+                      _error!,
+                      style: const TextStyle(
+                        color: AppColors.liveRed,
+                        fontWeight: FontWeight.w500,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 22),
+                GradientPillButton(
+                  label: 'Save draft',
+                  leadingIcon: Icons.save_outlined,
+                  isLoading: _isSaving,
+                  onPressed: _isSaving ? null : _save,
                 ),
               ],
-              const SizedBox(height: 24),
-              FilledButton(
-                onPressed: _isSaving ? null : _save,
-                child: _isSaving
-                    ? const SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Text('Save draft'),
-              ),
-            ],
+            ),
           ),
         ),
       ),
@@ -267,56 +304,89 @@ class _ThumbnailPicker extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(16),
-      child: Container(
-        height: 180,
-        decoration: BoxDecoration(
-          color: Theme.of(context).colorScheme.surfaceContainerHighest,
-          borderRadius: BorderRadius.circular(16),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            if (image != null)
-              FutureBuilder(
-                future: image!.readAsBytes(),
-                builder: (context, snapshot) {
-                  if (snapshot.data case final bytes?) {
-                    return Image.memory(bytes, fit: BoxFit.cover);
-                  }
-                  return const Center(child: CircularProgressIndicator());
-                },
-              )
-            else if (thumbnailUrl != null)
-              Image.network(
-                thumbnailUrl!,
-                fit: BoxFit.cover,
-                errorBuilder: (context, error, stackTrace) =>
-                    const Icon(Icons.image_outlined, size: 44),
-              )
-            else
-              const Icon(Icons.add_photo_alternate_outlined, size: 44),
-            Align(
-              alignment: Alignment.bottomCenter,
-              child: ColoredBox(
-                color: const Color(0x99000000),
-                child: SizedBox(
-                  width: double.infinity,
-                  child: Padding(
-                    padding: const EdgeInsets.all(10),
-                    child: Text(
-                      image == null ? 'Choose course thumbnail' : image!.name,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(color: Colors.white),
+    return Container(
+      height: 192,
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: AppColors.border, width: 1.4),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x0A0D1B3E),
+            blurRadius: 16,
+            offset: Offset(0, 6),
+          ),
+        ],
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              if (image != null)
+                FutureBuilder(
+                  future: image!.readAsBytes(),
+                  builder: (context, snapshot) {
+                    if (snapshot.data case final bytes?) {
+                      return Image.memory(bytes, fit: BoxFit.cover);
+                    }
+                    return const Center(child: CircularProgressIndicator());
+                  },
+                )
+              else if (thumbnailUrl != null)
+                Image.network(
+                  thumbnailUrl!,
+                  fit: BoxFit.cover,
+                  errorBuilder: (context, error, stackTrace) =>
+                      const CourseCoverPlaceholder(height: 192),
+                )
+              else
+                const DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [Color(0xFFEEF4FF), Color(0xFFF3ECFF)],
                     ),
                   ),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      SoftIconBadge(
+                        icon: Icons.add_photo_alternate_rounded,
+                        size: 58,
+                        iconSize: 28,
+                        radius: 18,
+                        backgroundColor: Colors.white,
+                        iconColor: AppColors.indigo,
+                      ),
+                      SizedBox(height: 10),
+                      Text(
+                        'Upload course cover image',
+                        style: TextStyle(
+                          color: AppColors.headingInk,
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              Positioned(
+                bottom: 12,
+                right: 12,
+                child: StatusPill(
+                  label: image == null ? 'Choose thumbnail' : image!.name,
+                  icon: Icons.photo_camera_outlined,
+                  backgroundColor: Colors.white.withValues(alpha: 0.94),
+                  foregroundColor: AppColors.headingInk,
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
