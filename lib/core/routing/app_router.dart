@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -22,13 +21,13 @@ import '../../features/live/presentation/live_stream_screen.dart';
 import '../../features/admin/presentation/admin_screen.dart';
 
 class AuthRouterRefresh extends ChangeNotifier {
-  AuthRouterRefresh({required FirebaseAuth auth}) {
-    _authSubscription = auth.authStateChanges().listen((_) {
+  AuthRouterRefresh({required AuthRepository authRepository}) {
+    _authSubscription = authRepository.watchUser().listen((_) {
       notifyListeners();
     });
   }
 
-  StreamSubscription<User?>? _authSubscription;
+  StreamSubscription<AppUser?>? _authSubscription;
 
   @override
   void dispose() {
@@ -39,18 +38,16 @@ class AuthRouterRefresh extends ChangeNotifier {
 }
 
 GoRouter createAppRouter({
-  required FirebaseAuth auth,
   required AuthRepository authRepository,
   required void Function(void Function()) onDispose,
 }) {
-  final refresh = AuthRouterRefresh(auth: auth);
+  final refresh = AuthRouterRefresh(authRepository: authRepository);
 
   final router = GoRouter(
     initialLocation: '/welcome',
     refreshListenable: refresh,
     redirect: (context, state) async {
       final path = state.matchedLocation;
-      final user = auth.currentUser;
       const publicRoutes = {
         '/welcome',
         '/login',
@@ -60,13 +57,11 @@ GoRouter createAppRouter({
         '/admin/login',
       };
 
-      if (user == null) {
+      final profile = await authRepository.getCurrentUser();
+      if (profile == null) {
         return publicRoutes.contains(path) ? null : '/welcome';
       }
       if (path == '/profile-recovery') return null;
-
-      final profile = await authRepository.getCurrentUser();
-      if (profile == null) return '/profile-recovery';
       final home = switch (profile.role) {
         UserRole.student => '/student',
         UserRole.teacher => '/teacher',
@@ -87,8 +82,15 @@ GoRouter createAppRouter({
     routes: [
       GoRoute(
         path: '/',
-        redirect: (context, state) =>
-            auth.currentUser == null ? '/welcome' : null,
+        redirect: (context, state) async {
+          final profile = await authRepository.getCurrentUser();
+          if (profile == null) return '/welcome';
+          return switch (profile.role) {
+            UserRole.student => '/student',
+            UserRole.teacher => '/teacher',
+            UserRole.admin => '/admin',
+          };
+        },
       ),
       GoRoute(
         path: '/welcome',

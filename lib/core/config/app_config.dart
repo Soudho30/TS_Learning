@@ -7,6 +7,7 @@ const usePostgresBackend = bool.fromEnvironment(
   'USE_POSTGRES_BACKEND',
   defaultValue: !useFirebaseEmulators,
 );
+const useLocalDemoAuth = kReleaseMode || bool.fromEnvironment('USE_DEMO_AUTH');
 const postgresApiBaseUrl = String.fromEnvironment(
   'POSTGRES_API_URL',
   defaultValue: 'http://127.0.0.1:8080',

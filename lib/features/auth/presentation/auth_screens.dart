@@ -215,18 +215,23 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   ),
                 ),
               ),
-              if (useFirebaseEmulators && portalRole == UserRole.student) ...[
+              if (portalRole == UserRole.student) ...[
                 _DemoAccountPanel(
-                  title: 'Demo student (local emulator)',
+                  title: 'Demo student',
                   email: demoStudentEmail,
                   password: demoStudentPassword,
                   buttonLabel: 'Sign in as demo student',
-                  onSignIn: _isSubmitting ? null : _signInWithDemoStudent,
+                  onSignIn: _isSubmitting
+                      ? null
+                      : () => _signInWithDemoCredentials(
+                          email: demoStudentEmail,
+                          password: demoStudentPassword,
+                        ),
                 ),
               ],
-              if (useFirebaseEmulators && portalRole == UserRole.teacher) ...[
+              if (portalRole == UserRole.teacher) ...[
                 _DemoAccountPanel(
-                  title: 'Demo teacher (local emulator)',
+                  title: 'Demo teacher',
                   email: demoTeacherEmail,
                   password: demoTeacherPassword,
                   buttonLabel: 'Sign in as demo teacher',
@@ -238,9 +243,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         ),
                 ),
               ],
-              if (useFirebaseEmulators && portalRole == UserRole.admin) ...[
+              if (portalRole == UserRole.admin) ...[
                 _DemoAccountPanel(
-                  title: 'Demo administrator (local emulator)',
+                  title: 'Demo administrator',
                   email: demoAdminEmail,
                   password: demoAdminPassword,
                   buttonLabel: 'Sign in as demo administrator',
@@ -251,6 +256,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           password: demoAdminPassword,
                         ),
                 ),
+              ],
+              if (portalRole == UserRole.student) ...[
+                const _AllDemoCredentialsPanel(),
               ],
               const SizedBox(height: 18),
               if (portalRole == UserRole.student) ...[
@@ -619,9 +627,8 @@ class ProfileRecoveryScreen extends ConsumerWidget {
             if (context.mounted) context.go('/login');
           } on AuthFailure catch (failure) {
             if (context.mounted) {
-              ScaffoldMessenger.of(
-                context,
-              ).showSnackBar(SnackBar(content: Text(failure.message)));
+              ScaffoldMessenger.of(context)
+                  .showSnackBar(SnackBar(content: Text(failure.message)));
             }
           }
         },
@@ -1076,9 +1083,8 @@ class _ErrorMessage extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
-        color: Theme.of(
-          context,
-        ).colorScheme.errorContainer.withValues(alpha: 0.55),
+        color: Theme.of(context).colorScheme.errorContainer
+            .withValues(alpha: 0.55),
         borderRadius: BorderRadius.circular(12),
       ),
       child: Text(
@@ -1172,6 +1178,92 @@ class _DemoAccountPanel extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _AllDemoCredentialsPanel extends StatelessWidget {
+  const _AllDemoCredentialsPanel();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.only(top: 18),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceSoft,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: const Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'Demo credentials',
+            style: TextStyle(
+              color: AppColors.headingInk,
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+            ),
+            textAlign: TextAlign.center,
+          ),
+          SizedBox(height: 10),
+          _DemoCredentialRow(
+            role: 'Student',
+            email: demoStudentEmail,
+            password: demoStudentPassword,
+          ),
+          SizedBox(height: 8),
+          _DemoCredentialRow(
+            role: 'Teacher',
+            email: demoTeacherEmail,
+            password: demoTeacherPassword,
+          ),
+          SizedBox(height: 8),
+          _DemoCredentialRow(
+            role: 'Admin',
+            email: demoAdminEmail,
+            password: demoAdminPassword,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DemoCredentialRow extends StatelessWidget {
+  const _DemoCredentialRow({
+    required this.role,
+    required this.email,
+    required this.password,
+  });
+
+  final String role;
+  final String email;
+  final String password;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          role,
+          style: const TextStyle(
+            color: AppColors.headingInk,
+            fontSize: 13,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        SelectableText(
+          'Email: $email',
+          style: const TextStyle(color: AppColors.mutedInk, fontSize: 12.5),
+        ),
+        SelectableText(
+          'Password: $password',
+          style: const TextStyle(color: AppColors.mutedInk, fontSize: 12.5),
+        ),
+      ],
     );
   }
 }

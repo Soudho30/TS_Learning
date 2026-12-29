@@ -7,6 +7,7 @@ import '../../core/config/app_config.dart';
 import '../../core/network/api_client.dart';
 import '../../features/auth/data/api_auth_repository.dart';
 import '../../features/auth/data/firebase_auth_repository.dart';
+import '../../features/auth/data/local_demo_auth_repository.dart';
 import '../../features/auth/domain/app_user.dart';
 import '../../features/auth/domain/auth_repository.dart';
 import '../../features/courses/data/course_repository.dart';
@@ -39,6 +40,9 @@ final apiClientProvider = Provider<ApiClient>((ref) {
 });
 
 final authRepositoryProvider = Provider<AuthRepository>((ref) {
+  if (useLocalDemoAuth) {
+    return LocalDemoAuthRepository();
+  }
   if (usePostgresBackend) {
     return ApiAuthRepository(
       auth: ref.watch(firebaseAuthProvider),

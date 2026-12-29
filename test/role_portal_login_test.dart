@@ -29,14 +29,10 @@ void main() {
     );
     expect(find.text('Create account'), findsNothing);
     expect(find.text('Demo student (local emulator)'), findsNothing);
-    if (useFirebaseEmulators) {
-      expect(find.text('Email: $demoTeacherEmail'), findsOneWidget);
-      expect(find.text('Password: $demoTeacherPassword'), findsOneWidget);
-      expect(find.text('Sign in as demo teacher'), findsOneWidget);
-      expect(find.text('Demo administrator (local emulator)'), findsNothing);
-    } else {
-      expect(find.text('Demo teacher (local emulator)'), findsNothing);
-    }
+    expect(find.text('Email: $demoTeacherEmail'), findsOneWidget);
+    expect(find.text('Password: $demoTeacherPassword'), findsOneWidget);
+    expect(find.text('Sign in as demo teacher'), findsOneWidget);
+    expect(find.text('Demo administrator'), findsNothing);
   });
 
   testWidgets('administrator sign-in uses a provisioned admin account', (
@@ -47,9 +43,7 @@ void main() {
         overrides: [
           currentAppUserProvider.overrideWith((ref) => Stream.value(null)),
         ],
-        child: const MaterialApp(
-          home: LoginScreen(portalRole: UserRole.admin),
-        ),
+        child: const MaterialApp(home: LoginScreen(portalRole: UserRole.admin)),
       ),
     );
     await tester.pumpAndSettle();
@@ -61,13 +55,9 @@ void main() {
     );
     expect(find.text('Create account'), findsNothing);
     expect(find.text('Demo student (local emulator)'), findsNothing);
-    if (useFirebaseEmulators) {
-      expect(find.text('Email: $demoAdminEmail'), findsOneWidget);
-      expect(find.text('Password: $demoAdminPassword'), findsOneWidget);
-      expect(find.text('Sign in as demo administrator'), findsOneWidget);
-      expect(find.text('Demo teacher (local emulator)'), findsNothing);
-    } else {
-      expect(find.text('Demo administrator (local emulator)'), findsNothing);
-    }
+    expect(find.text('Email: $demoAdminEmail'), findsOneWidget);
+    expect(find.text('Password: $demoAdminPassword'), findsOneWidget);
+    expect(find.text('Sign in as demo administrator'), findsOneWidget);
+    expect(find.text('Demo teacher'), findsNothing);
   });
 }

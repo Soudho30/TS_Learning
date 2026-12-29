@@ -30,13 +30,13 @@ if (-not $emulatorsRunning) {
     Start-Process -FilePath 'powershell.exe' -ArgumentList @(
         '-NoExit',
         '-Command',
-        "Set-Location '$projectRoot'; npx --yes firebase-tools@14 emulators:start --only auth,firestore,storage --project demo-ts-learning"
+        "Set-Location '$projectRoot'; firebase.cmd emulators:start --only auth,firestore,storage --project demo-ts-learning"
     ) | Out-Null
 
-    $deadline = (Get-Date).AddSeconds(90)
+    $deadline = (Get-Date).AddMinutes(5)
     while (-not ((Test-PortOpen 9099) -and (Test-PortOpen 8080) -and (Test-PortOpen 9199))) {
         if ((Get-Date) -gt $deadline) {
-            throw 'Timed out waiting for Firebase emulators on ports 9099, 8080, and 9199.'
+            throw 'Timed out after 5 minutes waiting for Firebase emulators on ports 9099, 8080, and 9199.'
         }
         Start-Sleep -Seconds 2
     }

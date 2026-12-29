@@ -45,6 +45,16 @@ The workspace's `.firebaserc` default and demo accounts target
 
 The original Firestore-backed demo remains available. Start the emulators:
 
+On Windows, the launcher starts the emulators, seeds demo teacher/admin
+accounts, and opens the app in Chrome:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\run_local_web.ps1
+```
+
+The execution-policy option applies only to that PowerShell process; it does
+not change the machine's policy.
+
 ```sh
 firebase emulators:start --only auth,firestore,storage --project demo-ts-learning
 ```

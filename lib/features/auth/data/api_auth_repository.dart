@@ -148,8 +148,9 @@ class ApiAuthRepository implements AuthRepository {
       'too-many-requests' => 'Too many attempts. Please wait and try again.',
       'network-request-failed' =>
         'Connection failed. Check your internet and try again.',
-      'operation-not-allowed' =>
-        'Email and password sign-in is not enabled for this app.',
+      'admin-restricted-operation' || 'operation-not-allowed' =>
+        'Email/password authentication is disabled for this Firebase project. '
+            'Enable it in Firebase Console under Authentication > Sign-in method.',
       _ => 'Authentication failed. Please try again.',
     };
   }
